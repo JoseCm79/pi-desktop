@@ -598,8 +598,6 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   }
 })
 
-// T2 verify: npx tsx --test --test-name-pattern "pi-grill env|buildPiRunEnv marks" src/main/pi-rpc-manager.test.ts
-
 test('pi-grill env names match pi-desktop exports', () => {
   assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
   assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
