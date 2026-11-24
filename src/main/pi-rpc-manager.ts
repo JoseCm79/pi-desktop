@@ -632,7 +632,7 @@ export const PI_DESKTOP_GRILL_CHILD_FLAG = {
   [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
 } satisfies PiDesktopGrillChildEnv
 
-/** pi-grill export name for {@link PI_DESKTOP_GRILL_CHILD_FLAG}. */
+/** pi-grill export name for {@link PI_DESKTOP_GRILL_CHILD_FLAG}; merged last in {@link buildPiRunEnv}. */
 export const PI_DESKTOP_GRILL_CHILD_ENV = PI_DESKTOP_GRILL_CHILD_FLAG
 
 /** Copy of {@link PI_DESKTOP_GRILL_CHILD_ENV} — same pair `buildPiRunEnv` applies last. */
