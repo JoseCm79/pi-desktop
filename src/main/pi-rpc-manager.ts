@@ -648,7 +648,7 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
   return Object.entries(PI_DESKTOP_GRILL_CHILD_ENV).every(([key, value]) => env[key] === value)
 }
 
-/** pi-grill name for {@link matchesPiDesktopGrillChildFlag}. */
+/** pi-grill `matchesPiDesktopGrillChildEnv`; same function as {@link matchesPiDesktopGrillChildFlag}. */
 export const matchesPiDesktopGrillChildEnv = matchesPiDesktopGrillChildFlag
 
 /** pi-grill `piDesktopGrillRpc()` for a child env object (e.g. {@link buildPiRunEnv} output). */
