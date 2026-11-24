@@ -94,6 +94,7 @@ import type {
   OrchestratorAction,
   OrchestratorResult,
   GrillDeskQuestion,
+  GrillAnswerRequest,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
@@ -267,6 +268,7 @@ interface PiDesktopAPI {
 
   grill: {
     question(content: string): Promise<GrillDeskQuestion | null>
+    answer(request: GrillAnswerRequest): Promise<GrillDeskQuestion | null>
   }
 
   orchestrator: {
@@ -619,6 +621,7 @@ const api: PiDesktopAPI = {
 
   grill: {
     question: (content) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_QUESTION, content),
+    answer: (request) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_ANSWER, request),
   },
 
   orchestrator: {

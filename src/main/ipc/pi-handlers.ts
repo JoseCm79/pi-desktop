@@ -1,8 +1,16 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
-import { access, readFile } from 'fs/promises'
+import { access, readFile, writeFile } from 'fs/promises'
 import { isString, isObject } from './validation'
-import { currentGrillQuestionFromJson, grillStatePath } from '../../shared/grill-desk-state'
+import {
+  answerGrillState,
+  currentGrillQuestion,
+  currentGrillQuestionFromJson,
+  grillAnswerPrompt,
+  grillStatePath,
+  parseGrillStateFile,
+} from '../../shared/grill-desk-state'
+import type { GrillAnswerRequest } from '../../shared/ipc-contracts'
 import { validateStartOptions, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
@@ -146,5 +154,26 @@ export function registerPiHandlers(ctx: IpcContext): void {
     }
     const raw = await readFile(jsonPath, 'utf8')
     return currentGrillQuestionFromJson(raw)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GRILL_ANSWER, async (_event, payload?: unknown) => {
+    if (!isObject(payload) || !isString(payload.content) || !isString(payload.questionId) || !isString(payload.optionValue)) {
+      throw new Error('grill answer payload must include content, questionId, and optionValue')
+    }
+    const request = payload as GrillAnswerRequest
+    const activeWs = workspaceManager.getActiveWorkspace()
+    if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
+    const jsonPath = grillStatePath(activeWs.path, request.content)
+    const raw = await readFile(jsonPath, 'utf8')
+    const state = parseGrillStateFile(JSON.parse(raw))
+    if (!state) throw new Error('invalid grill state file')
+    const updated = answerGrillState(state, request.questionId, request.optionValue)
+    const question = updated.questions.find((row) => row.id === request.questionId)
+    const optionLabel = question?.userChoice
+    if (!optionLabel) throw new Error('grill answer did not persist')
+    await writeFile(jsonPath, `${JSON.stringify(updated, null, 2)}\n`, 'utf8')
+    const prompt = grillAnswerPrompt(request.questionId, optionLabel)
+    await getActivePi().sendCommand({ type: 'prompt', message: prompt })
+    return currentGrillQuestion(updated)
   })
 }

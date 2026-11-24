@@ -4,9 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import {
+  answerGrillState,
   currentGrillQuestion,
   currentGrillQuestionFromJson,
   filterGrillOptions,
+  grillAnswerPrompt,
   grillStatePath,
   grillStatePaths,
   type GrillStateFile,
@@ -55,6 +57,37 @@ test('currentGrillQuestion keeps only status current and drops empty options', (
   assert.equal(currentGrillQuestion(state)?.id, 'q2')
   assert.deepEqual(currentGrillQuestion(state)?.options, [{ value: 'jwt', label: 'JWT' }])
   assert.equal(filterGrillOptions([{ value: 'x', label: ' ' }]).length, 0)
+})
+
+test('answerGrillState sets userChoice and promotes the next pending question', () => {
+  const state: GrillStateFile = {
+    content,
+    cwd,
+    questions: [
+      {
+        id: 'q1',
+        section: 'Scope',
+        status: 'current',
+        question: 'OAuth?',
+        options: [
+          { value: 'si', label: 'Si' },
+          { value: 'no', label: 'No' },
+        ],
+      },
+      {
+        id: 'q2',
+        section: 'Auth',
+        status: 'pending',
+        question: 'MFA?',
+        options: [{ value: 'totp', label: 'TOTP' }],
+      },
+    ],
+  }
+  const next = answerGrillState(state, 'q1', 'si')
+  assert.equal(next.questions[0]!.userChoice, 'Si')
+  assert.equal(next.questions[0]!.status, 'answered')
+  assert.equal(next.questions[1]!.status, 'current')
+  assert.match(grillAnswerPrompt('q1', 'Si'), /^Grill answer/)
 })
 
 test('currentGrillQuestionFromJson returns null for invalid or missing current', () => {
