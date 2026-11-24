@@ -667,6 +667,7 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(matchesPiDesktopGrillChildFlag({}), false)
     assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: '0' }), false)
     assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: '1 ' }), false)
+    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: undefined }), false)
   })
 })
 
