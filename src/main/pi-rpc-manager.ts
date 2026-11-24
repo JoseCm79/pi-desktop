@@ -619,16 +619,21 @@ export function buildPiInvocation(
 export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
+/** Single key/value pair pi-grill checks in `piDesktopGrillRpc()`. */
+export function piDesktopGrillChildEnv(): NodeJS.ProcessEnv {
+  return { [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE }
+}
+
 /**
- * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then sets
- * {@link PI_DESKTOP_GRILL_ENV} last so callers cannot disable grill RPC.
+ * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
+ * {@link piDesktopGrillChildEnv} last so callers cannot disable grill RPC.
  * `needsShell` controls current-folder search via `childProcessEnv`.
  */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
     ...loadPiDotenv(),
     ...base,
-    [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
+    ...piDesktopGrillChildEnv(),
   })
 }
 
