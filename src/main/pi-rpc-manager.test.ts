@@ -598,9 +598,12 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   }
 })
 
-test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
+test('pi-grill env names match pi-desktop exports', () => {
   assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
   assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
+})
+
+test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
   const env = buildPiRunEnv(false, { PATH: 'x' })
   assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
   assert.equal(env.PI_DESKTOP_GRILL, '1')
