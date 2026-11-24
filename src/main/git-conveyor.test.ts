@@ -21,7 +21,17 @@ import {
   parseOpenPullRequest,
   parsePorcelainZ,
   pullRequestNumberFromUrl,
+  cloneRepository,
+  conflictedPaths,
+  finishMerge,
+  listRemoteBranches,
+  mergeConflictState,
+  mergeLocalBranch,
+  resolveConflict,
   pushBranch,
+  repositoryFolderName,
+  stagePaths,
+  unstagePaths,
   readCommitDiff,
 } from './git-conveyor'
 
@@ -1013,6 +1023,100 @@ test('push keeps an upstream that is not the base branch, under whatever name it
     await pushBranch(repo)
     assert.equal(git(['rev-parse', 'refs/heads/release'], remote), git(['rev-parse', 'HEAD']))
     assert.equal(git(['rev-parse', '--abbrev-ref', '@{upstream}']), 'origin/release')
+  })
+})
+
+test('stage and unstage move one file in and out of the index', async () => {
+  await withGitRepo(async (repo, git) => {
+    await writeFile(join(repo, 'app.ts'), 'first\n', 'utf8')
+    git(['add', 'app.ts'])
+    git(['commit', '-m', 'initial'])
+    await writeFile(join(repo, 'app.ts'), 'second\n', 'utf8')
+    await stagePaths(repo, ['app.ts'])
+    assert.match(git(['diff', '--cached', '--name-only']), /app\.ts/)
+    await unstagePaths(repo, ['app.ts'])
+    assert.equal(git(['diff', '--cached', '--name-only']), '')
+    assert.match(git(['diff', '--name-only']), /app\.ts/)
+  })
+})
+
+test('merge brings another local branch in, and remote branches show after publish', async () => {
+  await withGitRepo(async (repo, git) => {
+    await writeFile(join(repo, 'a.txt'), 'a\n', 'utf8')
+    git(['add', '.'])
+    git(['commit', '-m', 'base'])
+    const base = git(['branch', '--show-current'])
+    git(['switch', '-c', 'feature'])
+    await writeFile(join(repo, 'b.txt'), 'b\n', 'utf8')
+    git(['add', '.'])
+    git(['commit', '-m', 'feature'])
+    git(['switch', base])
+    await mergeLocalBranch(repo, 'feature')
+    assert.match(await readFile(join(repo, 'b.txt'), 'utf8'), /^b\r?\n$/)
+    const remote = await mkdtemp(join(tmpdir(), 'pi-git-remote-'))
+    try {
+      git(['init', '--bare', remote])
+      git(['remote', 'add', 'origin', remote])
+      git(['push', '-u', 'origin', 'HEAD'])
+      const remotes = await listRemoteBranches(repo)
+      assert.ok(remotes.some((name) => name.startsWith('origin/')))
+    } finally {
+      await rm(remote, { recursive: true, force: true })
+    }
+  })
+})
+
+test('conflictedPaths keeps only unmerged rows', () => {
+  assert.deepEqual(conflictedPaths([
+    { index: 'U', worktree: 'U', path: 'build.sh', originalPath: null },
+    { index: 'M', worktree: ' ', path: 'web/index.html', originalPath: null },
+  ]), ['build.sh'])
+})
+
+test('resolveConflict keeps the chosen side and finishMerge records the merge', async () => {
+  await withGitRepo(async (repo, git) => {
+    await writeFile(join(repo, 'build.sh'), 'base\n', 'utf8')
+    git(['add', '.'])
+    git(['commit', '-m', 'base'])
+    const base = git(['branch', '--show-current'])
+    git(['switch', '-c', 'incoming'])
+    await writeFile(join(repo, 'build.sh'), 'incoming\n', 'utf8')
+    git(['commit', '-am', 'incoming'])
+    git(['switch', base])
+    await writeFile(join(repo, 'build.sh'), 'current\n', 'utf8')
+    git(['commit', '-am', 'current'])
+    await assert.rejects(() => mergeLocalBranch(repo, 'incoming'))
+    const during = await mergeConflictState(repo)
+    assert.equal(during.merging, true)
+    assert.deepEqual(during.paths, ['build.sh'])
+    assert.match(during.message, /incoming/)
+    await resolveConflict(repo, 'build.sh', 'incoming')
+    assert.match(await readFile(join(repo, 'build.sh'), 'utf8'), /^incoming\r?\n$/)
+    assert.deepEqual((await mergeConflictState(repo)).paths, [])
+    await finishMerge(repo)
+    assert.equal((await mergeConflictState(repo)).merging, false)
+    assert.match(git(['log', '-1', '--format=%s']), /Merge branch 'incoming'/)
+  })
+})
+
+test('cloneRepository copies a repository into a new folder', async () => {
+  assert.equal(repositoryFolderName('https://github.com/org/repo.git'), 'repo')
+  assert.equal(repositoryFolderName('git@github.com:org/repo.git'), 'repo')
+  await withGitRepo(async (repo, git) => {
+    await writeFile(join(repo, 'a.txt'), 'a\n', 'utf8')
+    git(['add', '.'])
+    git(['commit', '-m', 'base'])
+    const parent = await mkdtemp(join(tmpdir(), 'pi-git-clone-'))
+    try {
+      await assert.rejects(() => cloneRepository('-evil', parent), /clone/)
+      const name = repositoryFolderName(repo)
+      assert.ok(name)
+      const dest = await cloneRepository(repo, parent)
+      assert.equal(dest, join(parent, name))
+      assert.match(await readFile(join(dest, 'a.txt'), 'utf8'), /^a\r?\n$/)
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
   })
 })
 

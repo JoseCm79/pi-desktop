@@ -1,4 +1,4 @@
-import { access, mkdtemp, realpath, rm } from 'fs/promises'
+import { access, mkdtemp, readFile, realpath, rm } from 'fs/promises'
 import { createHash } from 'crypto'
 import { tmpdir } from 'os'
 import { isAbsolute, join, relative, resolve, sep } from 'path'
@@ -10,7 +10,9 @@ import type {
   GitConveyorCommitOptions,
   GitConveyorPullRequestOptions,
   GitConveyorPullRequestResult,
+  GitConflictSide,
   GitConveyorStatus,
+  GitMergeConflicts,
   GitOpenPullRequest,
 } from '../shared/ipc-contracts'
 import { t } from '../shared/i18n'
@@ -59,6 +61,9 @@ const NOT_A_REPOSITORY_STATUS: GitConveyorStatus = Object.freeze({
 
 /** `git status --porcelain` marks an untracked file with this row prefix. */
 const UNTRACKED_PORCELAIN_PREFIX = '??'
+
+/** Porcelain pairs Git uses for a path that still needs a human decision. */
+const UNMERGED_PORCELAIN = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU'])
 
 /**
  * Default branch names tried, in order, when a remote has no recorded HEAD
@@ -683,6 +688,17 @@ export async function listLocalBranches(cwd: string): Promise<string[]> {
   }
 }
 
+/** Remote-tracking branches (`origin/main`), without the symbolic `origin/HEAD`. */
+export async function listRemoteBranches(cwd: string): Promise<string[]> {
+  try {
+    const { stdout } = await runGit(['for-each-ref', '--sort=refname', '--format=%(refname:lstrip=2)', 'refs/remotes/'], cwd)
+    return stdout.split(/\r?\n/).filter((name) => name && !name.endsWith('/HEAD'))
+  } catch (error) {
+    if (isMissingRepositoryError(error)) return []
+    throw error
+  }
+}
+
 /**
  * A branch switch or branch creation refused for a reason the user can act on
  * (changes to commit, a merge in progress, a name already taken). It is an
@@ -828,6 +844,156 @@ async function commitSelectedPaths(
     if (indexSnapshot) await runGit(['read-tree', indexSnapshot], selection.worktreeRoot)
     throw error
   }
+  return getGitConveyorStatus(cwd)
+}
+
+/** Stage the Diff Viewer paths, the same `git add` Visual Studio Code uses. */
+export async function stagePaths(cwd: string, paths: readonly string[]): Promise<void> {
+  const selection = await resolveSelectedPaths(cwd, paths)
+  await runGit(['--literal-pathspecs', 'add', '--', ...selection.paths], selection.worktreeRoot)
+}
+
+/** Take those paths back out of the index without changing the working tree. */
+export async function unstagePaths(cwd: string, paths: readonly string[]): Promise<void> {
+  const selection = await resolveSelectedPaths(cwd, paths)
+  await runGit(['--literal-pathspecs', 'restore', '--staged', '--', ...selection.paths], selection.worktreeRoot)
+}
+
+/**
+ * Check out a remote-tracking branch. An existing local branch of the same
+ * name is used; otherwise Git creates that local branch and tracks the remote.
+ */
+export async function switchRemoteBranch(cwd: string, remoteBranch: string): Promise<GitConveyorStatus> {
+  if (remoteBranch.startsWith('-') || !(await listRemoteBranches(cwd)).includes(remoteBranch)) {
+    throw new GitSwitchRefusal(t('errors.git.localBranchRequired'))
+  }
+  const slash = remoteBranch.indexOf('/')
+  const localName = slash >= 0 ? remoteBranch.slice(slash + 1) : remoteBranch
+  if ((await listLocalBranches(cwd)).includes(localName)) return switchLocalBranch(cwd, localName)
+  const operation = await activeGitOperation(cwd)
+  if (operation) throw new GitSwitchRefusal(t('errors.git.operationInProgressSwitch', { operation }))
+  const repository = await inspectGitRepository(cwd)
+  if (repository.status.trim()) throw new GitSwitchRefusal(t('errors.git.commitBeforeSwitch'))
+  await runGit(['switch', '--track', '--no-overwrite-ignore', '--', remoteBranch], cwd)
+  return getGitConveyorStatus(cwd)
+}
+
+/** Paths whose porcelain row is still unmerged. */
+export function conflictedPaths(entries: readonly PorcelainEntry[]): string[] {
+  return entries
+    .filter((entry) => UNMERGED_PORCELAIN.has(entry.index + entry.worktree))
+    .map((entry) => entry.path)
+}
+
+export async function listConflictedPaths(cwd: string): Promise<string[]> {
+  try {
+    const { stdout } = await runGit(['status', '--porcelain=v1', '-z'], cwd)
+    return conflictedPaths(parsePorcelainZEntries(stdout))
+  } catch (error) {
+    if (isMissingRepositoryError(error)) return []
+    throw error
+  }
+}
+
+/** Git's prepared merge subject, without the commented instructions. */
+async function readMergeMessage(cwd: string): Promise<string> {
+  const gitPath = await runGit(['rev-parse', '--git-path', 'MERGE_MSG'], cwd)
+    .then((result) => result.stdout.trim())
+    .catch(() => '')
+  if (!gitPath) return ''
+  try {
+    const text = await readFile(resolve(cwd, gitPath), 'utf8')
+    return text.split(/\r?\n/).filter((line) => !line.startsWith('#')).join('\n').trim()
+  } catch {
+    return ''
+  }
+}
+
+/** True while MERGE_HEAD exists, including after every conflict file is staged. */
+export async function mergeConflictState(cwd: string): Promise<GitMergeConflicts> {
+  const operation = await activeGitOperation(cwd).catch(() => null)
+  if (operation !== 'merge') return { merging: false, paths: [], message: '' }
+  return { merging: true, paths: await listConflictedPaths(cwd), message: await readMergeMessage(cwd) }
+}
+
+/**
+ * Keep one side of an unmerged path and stage it. Current is HEAD (`--ours`);
+ * incoming is the branch being merged (`--theirs`).
+ */
+export async function resolveConflict(cwd: string, filePath: string, side: GitConflictSide): Promise<void> {
+  const selection = await resolveSelectedPaths(cwd, [filePath])
+  const [path] = selection.paths
+  if (!(await listConflictedPaths(selection.worktreeRoot)).includes(path)) {
+    throw new Error(t('errors.git.conflictNotUnmerged', { path }))
+  }
+  await runGit(['checkout', side === 'current' ? '--ours' : '--theirs', '--', path], selection.worktreeRoot)
+  await runGit(['--literal-pathspecs', 'add', '--', path], selection.worktreeRoot)
+}
+
+/** Record the merge commit once no unmerged path remains. An empty message keeps Git's own. */
+export async function finishMerge(cwd: string, message?: string): Promise<GitConveyorStatus> {
+  const operation = await activeGitOperation(cwd)
+  if (operation !== 'merge') throw new Error(t('errors.git.mergeNotInProgress'))
+  const left = await listConflictedPaths(cwd)
+  if (left.length > 0) throw new Error(t('errors.git.conflictsRemain', { count: left.length }))
+  const subject = message?.trim() ?? ''
+  if (subject.length > GIT_COMMIT_MESSAGE_CONFIG.maxMessageLength) {
+    throw new Error(t('errors.git.commitMessageTooLong', { max: GIT_COMMIT_MESSAGE_CONFIG.maxMessageLength }))
+  }
+  await runGit(subject ? ['commit', '-m', subject] : ['commit', '--no-edit'], cwd)
+  return getGitConveyorStatus(cwd)
+}
+
+/** Merge a local branch into the current one. Git stops on conflicts and leaves them in the worktree. */
+export async function mergeLocalBranch(cwd: string, branch: string): Promise<GitConveyorStatus> {
+  if (branch.startsWith('-') || !(await listLocalBranches(cwd)).includes(branch)) {
+    throw new GitSwitchRefusal(t('errors.git.localBranchRequired'))
+  }
+  const repository = await inspectGitRepository(cwd)
+  if (!repository.branch) throw new Error(t('errors.git.detachedHeadMerge'))
+  if (repository.branch === branch) throw new GitSwitchRefusal(t('errors.git.mergeSameBranch'))
+  const operation = await activeGitOperation(cwd)
+  if (operation) throw new Error(t('errors.git.operationInProgressMerge', { operation }))
+  await runGit(['merge', '--no-edit', '--', branch], cwd)
+  return getGitConveyorStatus(cwd)
+}
+
+/** Folder name `git clone` would create from a URL or path. */
+export function repositoryFolderName(url: string): string | null {
+  const trimmed = url.trim().replace(/[\\/]+$/, '').replace(/\.git$/, '')
+  const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'), trimmed.lastIndexOf(':'))
+  const name = trimmed.slice(cut + 1)
+  if (!name || name === '.' || name === '..' || /[\\/]/.test(name)) return null
+  return name
+}
+
+/** Clone into a new folder under `parentDir` and return that folder. `gcl` is this command. */
+export async function cloneRepository(url: string, parentDir: string): Promise<string> {
+  const trimmed = url.trim()
+  if (!trimmed || trimmed.startsWith('-') || /[\s\0]/.test(trimmed)) {
+    throw new Error(t('errors.git.cloneUrlInvalid'))
+  }
+  const name = repositoryFolderName(trimmed)
+  if (!name) throw new Error(t('errors.git.cloneUrlInvalid'))
+  const parent = await realpath(parentDir)
+  const dest = join(parent, name)
+  try {
+    await access(dest)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    await runGit(['clone', '--', trimmed, dest], parent)
+    return dest
+  }
+  throw new Error(t('errors.git.cloneDestinationExists', { path: dest }))
+}
+
+/** Fast-forward the current branch from its upstream. A merge is refused. */
+export async function pullBranch(cwd: string): Promise<GitConveyorStatus> {
+  const repository = await inspectGitRepository(cwd)
+  if (!repository.branch) throw new Error(t('errors.git.detachedHeadPush'))
+  const operation = await activeGitOperation(cwd)
+  if (operation) throw new Error(t('errors.git.operationInProgressCommit', { operation }))
+  await runGit(['pull', '--ff-only', '--no-edit'], cwd)
   return getGitConveyorStatus(cwd)
 }
 

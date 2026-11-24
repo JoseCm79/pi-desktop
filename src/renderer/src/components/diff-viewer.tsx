@@ -17,6 +17,8 @@ import {
   RefreshCw,
   ChevronDown,
   ChevronRight,
+  Minus,
+  Plus,
   X,
   Loader2,
 } from 'lucide-react'
@@ -161,6 +163,18 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
     }
   }
 
+  const moveIndex = async (selected: DiffFileBlock[], unstage: boolean): Promise<void> => {
+    const paths = [...new Set(selected.flatMap((file) => file.paths ? [file.paths.oldPath, file.paths.newPath] : []))]
+    if (!paths.length) return
+    setDiscardError(null)
+    try {
+      await withGitOperation(() => unstage ? window.piDesktop.git.unstage(paths) : window.piDesktop.git.stage(paths))
+      await reloadDiff()
+    } catch (error) {
+      setDiscardError(formatIpcError(error))
+    }
+  }
+
   const toggleFile = (path: string) => {
     setExpandedFiles((prev) => {
       const next = new Set(prev)
@@ -287,7 +301,9 @@ export function DiffViewer({ onClose }: DiffViewerProps = {}): React.JSX.Element
                 file={file}
                 gitPrefix={gitPrefix}
                 expanded={expandedFiles.has(file.label)}
+                staged={stagedMode}
                 onToggle={() => toggleFile(file.label)}
+                onStage={() => void moveIndex([file], stagedMode)}
                 onDiscard={() => void discard([file])}
                 discardDisabled={discarding || stagedMode || !canDiscardGitPatch(file.patch)}
                 discardTitle={stagedMode ? t('diff.discard.workingOnly')
@@ -359,7 +375,9 @@ function DiffFileEntry({
   file,
   gitPrefix,
   expanded,
+  staged,
   onToggle,
+  onStage,
   onDiscard,
   discardDisabled,
   discardTitle,
@@ -367,7 +385,9 @@ function DiffFileEntry({
   file: DiffFileBlock
   gitPrefix: string
   expanded: boolean
+  staged: boolean
   onToggle: () => void
+  onStage: () => void
   onDiscard: () => void
   discardDisabled: boolean
   discardTitle: string
@@ -405,6 +425,16 @@ function DiffFileEntry({
               <span className="text-error">-{deletions}</span>
             )}
           </div>
+        </button>
+        <button
+          type="button"
+          onClick={onStage}
+          disabled={!file.paths}
+          title={staged ? t('diff.unstage', { path: file.label }) : t('diff.stage', { path: file.label })}
+          aria-label={staged ? t('diff.unstage', { path: file.label }) : t('diff.stage', { path: file.label })}
+          className="shrink-0 rounded p-1.5 text-dim transition-colors hover:bg-surface-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {staged ? <Minus size={14} /> : <Plus size={14} />}
         </button>
         <button
           type="button"

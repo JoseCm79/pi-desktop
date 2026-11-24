@@ -44,7 +44,7 @@ interface ConveyorFeedback {
   link: string | null
 }
 
-type ConveyorAction = 'commit' | 'commitPush' | 'push' | 'pr'
+type ConveyorAction = 'commit' | 'commitPush' | 'push' | 'pull' | 'pr'
 
 type GitStatusError = { message: string; dismissed: boolean } | null
 type GitStatusErrorAction =
@@ -462,6 +462,18 @@ export function GitConveyorActions({ children, onChanged, selection, shortcutAct
     )
   }
 
+  const pull = async (): Promise<void> => {
+    const workspaceId = useAppStore.getState().activeWorkspace?.id
+    void run(
+      'pull',
+      async () => {
+        assertWorkspace(workspaceId)
+        return window.piDesktop.git.pull()
+      },
+      () => ({ message: t('conveyor.feedback.pulled'), link: null }),
+    )
+  }
+
   const push = async (): Promise<void> => {
     if (!status) return
     const workspaceId = useAppStore.getState().activeWorkspace?.id
@@ -490,6 +502,10 @@ export function GitConveyorActions({ children, onChanged, selection, shortcutAct
           </span>
         )}
         {children}
+        <button type="button" onClick={() => void pull()} disabled={busy !== null || !status?.branch || !status.hasUpstream} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:bg-surface-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" title={t('conveyor.pullButtonTitle')}>
+          {busy === 'pull' ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} className="rotate-180" />}
+          {t('conveyor.pull')}
+        </button>
         {buttons.commit && (
           <button type="button" onClick={() => openCommitDialog(false)} disabled={busy !== null || !status?.branch} className="flex shrink-0 items-center gap-1 rounded border border-border px-2 py-1 text-[10px] text-muted transition-colors hover:bg-surface-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-40" title={t('conveyor.commitButtonTitle')}>
             {busy === 'commit' ? <Loader2 size={11} className="animate-spin" /> : <GitCommitHorizontal size={11} />}

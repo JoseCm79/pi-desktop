@@ -11,8 +11,9 @@ import {
   assertTrustedSender, isObject, isOptionalBoolean, isOptionalString, isOptionalStringArray, isString,
 } from './validation'
 import {
-  GitSwitchRefusal, commitAll, createLocalBranch, createPullRequest, getGitConveyorStatus, listLocalBranches, pushBranch,
-  readCommitDiff, switchLocalBranch,
+  GitSwitchRefusal, cloneRepository, commitAll, createLocalBranch, createPullRequest, finishMerge, getGitConveyorStatus,
+  listLocalBranches, listRemoteBranches, mergeConflictState, mergeLocalBranch, pullBranch, pushBranch, readCommitDiff,
+  resolveConflict, stagePaths, switchLocalBranch, switchRemoteBranch, unstagePaths,
 } from '../git-conveyor'
 import { CommitMessageService } from '../commit-message-service'
 import { generateCommitMessage, sessionCommitMessageModel, type CommitMessageModel } from '../commit-message-generator'
@@ -123,6 +124,85 @@ export function registerGitConveyorHandlers(ctx: IpcContext): void {
   ipcMain.handle(IPC_CHANNELS.GIT_CONVEYOR_PUSH, async (event) => {
     assertTrustedSender(event)
     return pushBranch(activeCwd(ctx))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_STAGE, async (event, paths: unknown) => {
+    assertTrustedSender(event)
+    if (!isOptionalStringArray(paths) || !paths) throw new Error('paths must be a string array')
+    await stagePaths(activeCwd(ctx), paths)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_UNSTAGE, async (event, paths: unknown) => {
+    assertTrustedSender(event)
+    if (!isOptionalStringArray(paths) || !paths) throw new Error('paths must be a string array')
+    await unstagePaths(activeCwd(ctx), paths)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_PULL, async (event) => {
+    assertTrustedSender(event)
+    return pullBranch(activeCwd(ctx))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_REMOTE_BRANCHES, async (event) => {
+    assertTrustedSender(event)
+    return listRemoteBranches(activeCwd(ctx))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_SWITCH_REMOTE, async (event, workspaceId: unknown, branch: unknown): Promise<GitBranchSwitchResult> => {
+    assertTrustedSender(event)
+    if (!isString(workspaceId) || !isString(branch)) throw new Error('workspaceId and branch must be strings')
+    return changeBranch(ctx, workspaceId, async (cwd) => {
+      const active = ctx.workspaceManager.getSessionRuntimes(workspaceId)
+        .some((runtime) => runtime.activity === 'working' || runtime.activity === 'needs-approval')
+      if (active) throw new GitSwitchRefusal(t('conveyor.branches.agentWorking'))
+      return switchRemoteBranch(cwd, branch)
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_MERGE, async (event, branch: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(branch)) throw new Error('branch must be a string')
+    const workspace = ctx.workspaceManager.getActiveWorkspace()
+    if (!workspace) throw new Error(t('conveyor.errors.workspaceChanged'))
+    const active = ctx.workspaceManager.getSessionRuntimes(workspace.id)
+      .some((runtime) => runtime.activity === 'working' || runtime.activity === 'needs-approval')
+    if (active) throw new Error(t('conveyor.branches.agentWorking'))
+    try {
+      const status = await mergeLocalBranch(activeCwd(ctx), branch)
+      ctx.broadcast(IPC_CHANNELS.EVENT_FILE_CHANGE, { changeType: 'change', relativePath: WHOLE_WORKSPACE_CHANGE_PATH })
+      return status
+    } catch (err) {
+      if (err instanceof GitSwitchRefusal) throw new Error(err.message)
+      throw err
+    }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_CLONE, async (event, url: unknown, parentDir: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(url) || !isString(parentDir)) throw new Error('url and parentDir must be strings')
+    return cloneRepository(url, parentDir)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_CONFLICTS, async (event) => {
+    assertTrustedSender(event)
+    return mergeConflictState(activeCwd(ctx))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_RESOLVE_CONFLICT, async (event, filePath: unknown, side: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(filePath) || (side !== 'current' && side !== 'incoming')) {
+      throw new Error('path must be a string and side must be current or incoming')
+    }
+    await resolveConflict(activeCwd(ctx), filePath, side)
+    ctx.broadcast(IPC_CHANNELS.EVENT_FILE_CHANGE, { changeType: 'change', relativePath: WHOLE_WORKSPACE_CHANGE_PATH })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GIT_FINISH_MERGE, async (event, message: unknown) => {
+    assertTrustedSender(event)
+    if (message !== undefined && !isString(message)) throw new Error('message must be a string')
+    const status = await finishMerge(activeCwd(ctx), isString(message) ? message : undefined)
+    ctx.broadcast(IPC_CHANNELS.EVENT_FILE_CHANGE, { changeType: 'change', relativePath: WHOLE_WORKSPACE_CHANGE_PATH })
+    return status
   })
 
   ipcMain.handle(IPC_CHANNELS.GIT_CONVEYOR_CREATE_PR, async (event, input: unknown) => {
