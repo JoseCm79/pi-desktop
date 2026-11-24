@@ -619,6 +619,12 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(piDesktopGrillChildEnv().PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
   })
 
+  test('buildPiRunEnv grill keys match piDesktopGrillChildEnv', () => {
+    const env = buildPiRunEnv(false, { EXTRA: '1' })
+    const slice = Object.fromEntries(Object.keys(PI_DESKTOP_GRILL_CHILD_FLAG).map((key) => [key, env[key]]))
+    assert.deepEqual(slice, piDesktopGrillChildEnv())
+  })
+
   test('buildPiRunEnv(false,{PATH:\'x\'}) sets PI_DESKTOP_GRILL to 1', () => {
     const env = buildPiRunEnv(false, { PATH: 'x' })
     assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)

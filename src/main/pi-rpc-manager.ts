@@ -627,7 +627,7 @@ export const PI_DESKTOP_GRILL_CHILD_FLAG = {
   [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
 } satisfies PiDesktopGrillChildEnv
 
-/** Single key/value pair pi-grill checks in `piDesktopGrillRpc()`. */
+/** Copy of {@link PI_DESKTOP_GRILL_CHILD_FLAG} — same pair `buildPiRunEnv` applies last. */
 export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
   return { ...PI_DESKTOP_GRILL_CHILD_FLAG }
 }
