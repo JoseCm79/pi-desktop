@@ -119,3 +119,74 @@ export function pasteOps(
 
   return ops
 }
+
+export type ArrowKey = 'ArrowDown' | 'ArrowUp' | 'ArrowLeft' | 'ArrowRight'
+
+export type ArrowAction =
+  | { kind: 'none' }
+  | { kind: 'select'; path: string }
+  | { kind: 'collapse'; path: string }
+  | { kind: 'expand'; path: string }
+
+export type ArrowContext = {
+  visible: readonly string[]
+  selected: string | null
+  expanded: ReadonlySet<string>
+  isDirectory: (path: string) => boolean
+  /** First child path in tree order when the folder is expanded in the UI model. */
+  firstChild: (path: string) => string | null
+}
+
+/** Keyboard navigation over the flattened visible rows of the file tree. */
+export function arrowAction(key: ArrowKey, ctx: ArrowContext): ArrowAction {
+  const { visible, selected, expanded, isDirectory, firstChild } = ctx
+
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    if (visible.length === 0) return { kind: 'none' }
+    if (selected == null) {
+      return {
+        kind: 'select',
+        path: normRel(key === 'ArrowDown' ? visible[0] : visible[visible.length - 1]),
+      }
+    }
+    const index = visible.findIndex((row) => normRel(row) === normRel(selected))
+    if (index < 0) {
+      return { kind: 'select', path: normRel(visible[0]) }
+    }
+    if (key === 'ArrowDown') {
+      if (index >= visible.length - 1) return { kind: 'none' }
+      return { kind: 'select', path: normRel(visible[index + 1]) }
+    }
+    if (index <= 0) return { kind: 'none' }
+    return { kind: 'select', path: normRel(visible[index - 1]) }
+  }
+
+  if (selected == null) return { kind: 'none' }
+
+  const path = normRel(selected)
+
+  if (key === 'ArrowLeft') {
+    if (isDirectory(path) && expanded.has(path)) {
+      return { kind: 'collapse', path }
+    }
+    const parent = parentDir(path)
+    if (parent) {
+      return { kind: 'select', path: normRel(parent) }
+    }
+    return { kind: 'none' }
+  }
+
+  if (key === 'ArrowRight') {
+    if (!isDirectory(path)) return { kind: 'none' }
+    if (!expanded.has(path)) {
+      return { kind: 'expand', path }
+    }
+    const child = firstChild(path)
+    if (child) {
+      return { kind: 'select', path: normRel(child) }
+    }
+    return { kind: 'none' }
+  }
+
+  return { kind: 'none' }
+}
