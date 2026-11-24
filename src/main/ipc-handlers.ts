@@ -25,6 +25,7 @@ import { registerSystemHandlers } from './ipc/system-handlers'
 import { registerUpdateHandlers } from './ipc/update-handlers'
 import { registerDiagnosticsHandlers } from './ipc/diagnostics-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
+import { registerOrchestratorHandlers } from './ipc/orchestrator-handlers'
 import { registerTypeSafeHandlers } from './ipc/typesafe-handlers'
 import { registerWorkflowHandlers } from './ipc/workflow-handlers'
 import { registerSubagentHandlers } from './ipc/subagent-handlers'
@@ -76,6 +77,7 @@ export function registerIpcHandlers(
   registerWorkflowHandlers(ctx)
   registerSubagentHandlers(ctx)
   registerVoiceHandlers(ctx)
+  registerOrchestratorHandlers(ctx)
   registerTypeSafeHandlers()
 
   // ─── Extension UI Responses and Pi Event Forwarding ─────────────────────
