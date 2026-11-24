@@ -11,7 +11,7 @@ import { BUILTIN_THEME_IDS as SHARED_BUILTIN_THEME_IDS } from '../../../shared/t
 
 const themesDir = dirname(fileURLToPath(import.meta.url))
 const EXPECTED_IDS = [
-  'dark', 'light', 'nord', 'gruvbox', 'breeze-dark', 'breeze-light', 'breeze-claudius',
+  'dark', 'light', 'nord', 'gruvbox', 'breeze-dark', 'breeze-light', 'breeze-claudius', 'soft-dark',
 ]
 
 test('renderer and shared built-in theme id lists never diverge', () => {
@@ -26,7 +26,7 @@ test('themeDisplayName translates built-in names and keeps user theme names', ()
   assert.equal(themeDisplayName('user-abc', 'My Theme'), 'My Theme')
 })
 
-test('all 7 built-in themes exist, validate, and fully resolve', () => {
+test('all built-in themes exist, validate, and fully resolve', () => {
   const files = readdirSync(themesDir).filter((f) => f.endsWith('.json')).sort()
   assert.deepEqual(files, [...EXPECTED_IDS].sort().map((id) => `${id}.json`))
   for (const file of files) {

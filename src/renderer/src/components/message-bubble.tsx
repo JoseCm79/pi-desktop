@@ -431,7 +431,7 @@ function AssistantMessage({
           <CopyButton text={message.thinking!} className="thinking-copy-btn" />
         </div>
         {showThinking && (
-          <div className="markdown-body min-w-0 font-sans italic text-sm text-muted break-words [overflow-wrap:anywhere]">
+          <div className="markdown-body thinking-body min-w-0 break-words [overflow-wrap:anywhere]">
             <MarkdownRenderer content={message.thinking!} />
           </div>
         )}
@@ -556,7 +556,7 @@ function AssistantMessage({
                 <CopyButton text={message.thinking} className="thinking-copy-btn" />
               </div>
               {showThinking && (
-                <div className="markdown-body min-w-0 font-sans italic text-sm text-muted break-words [overflow-wrap:anywhere]">
+                <div className="markdown-body thinking-body min-w-0 break-words [overflow-wrap:anywhere]">
                   <MarkdownRenderer content={message.thinking} />
                 </div>
               )}
@@ -690,13 +690,13 @@ function ToolCallBadge({
           {edits ? (
             <EditDiff blocks={edits} lang={editLang} />
           ) : (
-            <pre className="font-jetbrains overflow-x-auto text-xs text-dim">
+            <pre className="font-jetbrains overflow-x-auto border-l-2 border-border pl-3 text-[13px] leading-relaxed text-secondary">
               {toolCallCopyText(toolCall)}
             </pre>
           )}
           {toolCall.result && (
             <div className="mt-2 border-t border-border pt-2">
-              <pre className="font-jetbrains overflow-x-auto text-xs text-muted">
+              <pre className="font-jetbrains overflow-x-auto border-l-2 border-border pl-3 text-[13px] leading-relaxed text-secondary">
                 {toolCall.result}
               </pre>
             </div>
@@ -839,7 +839,7 @@ function ToolResultMessage({ message }: { message: DisplayMessage }): React.JSX.
               ) : (
                 rest.trim() && (
                   <div className="px-3 pb-2">
-                    <pre className="font-jetbrains overflow-x-auto text-xs text-muted">
+                    <pre className="font-jetbrains overflow-x-auto border-l-2 border-border pl-3 text-[13px] leading-relaxed text-secondary">
                       {rest.slice(0, 2000)}
                       {rest.length > 2000 && '\n…'}
                     </pre>

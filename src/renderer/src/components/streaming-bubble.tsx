@@ -75,7 +75,7 @@ export function StreamingBubble({ content: rawContent, thinking, toolCalls }: St
                 ref={thinkingScrollRef}
                 className="max-h-36 min-w-0 overflow-x-hidden overflow-y-auto"
               >
-                <div className="markdown-body min-w-0 font-sans italic text-sm text-muted break-words [overflow-wrap:anywhere]">
+                <div className="markdown-body thinking-body min-w-0 break-words [overflow-wrap:anywhere]">
                   <MarkdownRenderer content={thinking} />
                 </div>
               </div>

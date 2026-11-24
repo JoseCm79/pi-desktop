@@ -8,6 +8,7 @@ import gruvbox from './gruvbox.json'
 import breezeDark from './breeze-dark.json'
 import breezeLight from './breeze-light.json'
 import breezeClaudius from './breeze-claudius.json'
+import softDark from './soft-dark.json'
 
 export const BUILTIN_THEMES: ReadonlyArray<{ id: string; file: ThemeFile }> = [
   { id: 'dark', file: dark as ThemeFile },
@@ -17,6 +18,7 @@ export const BUILTIN_THEMES: ReadonlyArray<{ id: string; file: ThemeFile }> = [
   { id: 'breeze-dark', file: breezeDark as ThemeFile },
   { id: 'breeze-light', file: breezeLight as ThemeFile },
   { id: 'breeze-claudius', file: breezeClaudius as ThemeFile },
+  { id: 'soft-dark', file: softDark as ThemeFile },
 ]
 
 export const BUILTIN_THEME_IDS: readonly string[] = BUILTIN_THEMES.map((t) => t.id)
@@ -42,6 +44,7 @@ const BUILTIN_THEME_NAME_KEYS = {
   'breeze-dark': 'themes.builtin.breeze-dark',
   'breeze-light': 'themes.builtin.breeze-light',
   'breeze-claudius': 'themes.builtin.breeze-claudius',
+  'soft-dark': 'themes.builtin.soft-dark',
 } as const satisfies Record<BuiltinThemeId, string>
 
 /** Built-in themes show a translated name; user and gallery themes keep their own. */

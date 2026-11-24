@@ -187,9 +187,12 @@
   }
 
   .markdown-body code {
-    font-family: var(--ui-font-family, 'Inter Variable', system-ui, sans-serif);
-    font-size: 1em;
-    color: var(--color-md-code);
+    font-family: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    font-size: 0.92em;
+    color: var(--color-primary);
+    background: var(--color-card);
+    padding: 0.05em 0.35em;
+    border-radius: 4px;
   }
 
   /* Clickable filename references: arrow cursor + highlight box on hover. */
@@ -212,14 +215,32 @@
     border: 1px solid var(--color-border);
   }
 
+  .thinking-body {
+    border-left: 2px solid var(--color-border);
+    padding-left: 0.625rem;
+    font-size: 0.875rem;
+    font-style: normal;
+    line-height: 1.65;
+    color: var(--color-secondary);
+  }
+
+  .task-bob {
+    animation: task-bob 1.6s ease-in-out infinite;
+  }
+
+  @keyframes task-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+
   .markdown-body pre code {
     display: block;
-    padding: 0.875em 1em;
-    background: transparent;
     color: var(--color-primary);
     font-family: 'JetBrains Mono Variable', 'JetBrains Mono', 'OpenMoji Color', 'Fira Code', 'Cascadia Code', monospace;
-    font-size: 0.75rem;
-    line-height: 1.6;
+    font-size: 0.8125rem;
+    line-height: 1.55;
+    background: transparent;
+    padding: 0.875em 1em;
   }
 
   .markdown-body ul,

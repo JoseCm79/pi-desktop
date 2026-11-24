@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultArgs: [],
   theme: 'system',
   systemLightTheme: 'light',
-  systemDarkTheme: 'dark',
+  systemDarkTheme: 'soft-dark',
   defaultModel: null,
   defaultProvider: null,
   defaultThinkingLevel: null,
