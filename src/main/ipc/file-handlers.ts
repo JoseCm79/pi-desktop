@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { ipcMain, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
 import { readAttachment } from '../attachment-reader'
 import { isAuthorizedAttachmentPath } from '../path-authorization'
@@ -74,7 +74,7 @@ export function registerFileHandlers(ctx: IpcContext): void {
     if (!isString(targetPath)) throw new Error('path must be a string')
     const fs = workspaceManager.getActiveFileService()
     if (!fs) throw new Error(t('errors.workspace.noneActive'))
-    await fs.removeEntry(targetPath)
+    await fs.trashEntry(targetPath, (absolutePath) => shell.trashItem(absolutePath))
     return { ok: true }
   })
 

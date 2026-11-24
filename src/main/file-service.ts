@@ -569,6 +569,16 @@ export class FileService {
     await rm(resolved, { recursive: true, force: false })
   }
 
+  /**
+   * Move an entry to the system trash. The path is resolved and the workspace
+   * root is rejected before `trash` runs, so a bad path never reaches the bin.
+   */
+  async trashEntry(targetPath: string, trash: (absolutePath: string) => Promise<void>): Promise<void> {
+    const resolved = await this.resolveInsideWorkspace(targetPath, 'write')
+    await this.assertNotWorkspaceRoot(resolved)
+    await trash(resolved)
+  }
+
   async moveEntry(fromPath: string, toPath: string): Promise<void> {
     const source = await this.resolveInsideWorkspace(fromPath, 'write')
     const dest = await this.resolveInsideWorkspace(toPath, 'write')
