@@ -642,8 +642,10 @@ describe('Pi Desktop grill RPC env', () => {
   })
 
   test('piDesktopGrillRpcEnabled matches buildPiRunEnv child env', () => {
-    const env = buildPiRunEnv(false, { PATH: 'x' })
-    assert.equal(piDesktopGrillRpcEnabled(env), true)
+    for (const needsShell of [false, true] as const) {
+      const env = buildPiRunEnv(needsShell, { PATH: 'x' })
+      assert.equal(piDesktopGrillRpcEnabled(env), true)
+    }
     assert.equal(piDesktopGrillRpcEnabled({}), false)
   })
 

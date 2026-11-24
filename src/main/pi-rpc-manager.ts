@@ -635,17 +635,17 @@ export const PI_DESKTOP_GRILL_CHILD_FLAG = {
 /** pi-grill export name for {@link PI_DESKTOP_GRILL_CHILD_FLAG}. */
 export const PI_DESKTOP_GRILL_CHILD_ENV = PI_DESKTOP_GRILL_CHILD_FLAG
 
-/** Copy of {@link PI_DESKTOP_GRILL_CHILD_FLAG} — same pair `buildPiRunEnv` applies last. */
+/** Copy of {@link PI_DESKTOP_GRILL_CHILD_ENV} — same pair `buildPiRunEnv` applies last. */
 export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
-  return { ...PI_DESKTOP_GRILL_CHILD_FLAG }
+  return { ...PI_DESKTOP_GRILL_CHILD_ENV }
 }
 
 /**
  * Same contract as pi-grill `matchesPiDesktopGrillChildEnv` / `piDesktopGrillRpc()`.
- * Unrelated keys in `env` are ignored; only {@link PI_DESKTOP_GRILL_CHILD_FLAG} must match.
+ * Unrelated keys in `env` are ignored; only {@link PI_DESKTOP_GRILL_CHILD_ENV} must match.
  */
 export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
-  return Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG).every(([key, value]) => env[key] === value)
+  return Object.entries(PI_DESKTOP_GRILL_CHILD_ENV).every(([key, value]) => env[key] === value)
 }
 
 /** pi-grill name for {@link matchesPiDesktopGrillChildFlag}. */
@@ -658,7 +658,7 @@ export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
 
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
- * {@link PI_DESKTOP_GRILL_CHILD_FLAG} last so callers cannot disable grill RPC.
+ * {@link PI_DESKTOP_GRILL_CHILD_ENV} last so callers cannot disable grill RPC.
  * `needsShell` controls current-folder search via `childProcessEnv`.
  *
  * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}.
