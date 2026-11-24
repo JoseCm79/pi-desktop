@@ -759,10 +759,15 @@
       "typeToSearch": "Aramak için yazın..."
     },
     "tree": {
+      "copyPath": "Yolu kopyala",
+      "copyRelativePath": "Göreli yolu kopyala",
+      "cut": "Kes",
       "folderMissingHint": "Klasör taşınmış ya da silinmiş olabilir. Kenar çubuğunda çalışma alanına sağ tıklayıp başka bir yeri göstermek için “Klasörü değiştir…” seçeneğini seçin.",
       "folderNotFound": "Klasör bulunamadı",
+      "nameLabel": "Ad",
       "noWorkspaceHint": "Kenar çubuğundaki çalışma alanı değiştiriciden bir proje klasörüne geçin.",
-      "noWorkspaceOpen": "Açık çalışma alanı yok"
+      "noWorkspaceOpen": "Açık çalışma alanı yok",
+      "replaceConfirm": "Burada zaten bir dosya var. Değiştirilsin mi?"
     }
   },
   "home": {
