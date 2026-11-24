@@ -621,8 +621,15 @@ export function buildPiInvocation(
  * app's current-folder search switch reaches the run only when cmd.exe starts
  * it (see childProcessEnv).
  */
+/** Pi Desktop sets this on every coding-agent child so pi-grill can run headless in RPC mode. */
+export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
+
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return childProcessEnv(needsShell, { ...loadPiDotenv(), ...base })
+  return childProcessEnv(needsShell, {
+    ...loadPiDotenv(),
+    ...base,
+    [PI_DESKTOP_GRILL_ENV]: '1',
+  })
 }
 
 const MAX_PENDING_RESPONSES = 64

@@ -596,6 +596,10 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   }
 })
 
+test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
+  assert.equal(buildPiRunEnv(false, { PATH: 'x' }).PI_DESKTOP_GRILL, '1')
+})
+
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
   // The engine is the user's tool: its own commands must find programs as
   // they do outside the app.
