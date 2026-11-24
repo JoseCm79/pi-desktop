@@ -667,7 +667,7 @@ export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
  * Always returns the same boolean as {@link piDesktopGrillRpcEnabled} for the same `env`.
  */
 export function piDesktopGrillRpc(env: NodeJS.ProcessEnv = process.env): boolean {
-  return piDesktopGrillRpcEnabled(env)
+  return piDesktopGrillRpcEnabled(env) // pi-grill `piDesktopGrillRpc()` without args
 }
 
 /**
