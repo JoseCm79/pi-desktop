@@ -623,12 +623,13 @@ export function buildPiInvocation(
  */
 /** Pi Desktop sets this on every coding-agent child so pi-grill can run headless in RPC mode. */
 export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
+export const PI_DESKTOP_GRILL_VALUE = '1'
 
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
     ...loadPiDotenv(),
     ...base,
-    [PI_DESKTOP_GRILL_ENV]: '1',
+    [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
   })
 }
 

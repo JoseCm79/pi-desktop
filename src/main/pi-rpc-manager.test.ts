@@ -9,6 +9,7 @@ import {
   buildPiInvocation,
   buildPiRunEnv,
   PI_DESKTOP_GRILL_ENV,
+  PI_DESKTOP_GRILL_VALUE,
   detectPiInstallations,
   findNodeBinary,
   PiRpcManager,
@@ -599,10 +600,10 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
 
 test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
   const env = buildPiRunEnv(false, { PATH: 'x' })
-  assert.equal(env[PI_DESKTOP_GRILL_ENV], '1')
+  assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
   assert.equal(env.PATH, 'x')
-  assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], '1')
-  assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], '1')
+  assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+  assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
 })
 
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
