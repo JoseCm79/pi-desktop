@@ -615,14 +615,77 @@ export function buildPiInvocation(
     : escapeCmdSpawn(cli.needsShell, cli.script, args)
 }
 
+/** Env var pi-grill reads for headless `/grill` in Pi Desktop RPC sessions (T2: always set via {@link buildPiRunEnv}). */
+export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
+/** pi-grill requires exact string match (`===`); not a boolean, numeric, or padded env value. */
+/** Only this exact string enables headless grill RPC in pi-grill matchers. */
+export const PI_DESKTOP_GRILL_VALUE = '1' as const
+
+/** pi-grill appends this when RPC/TUI is missing; keep in sync with `pi-grill/grill.ts`. */
+export const PI_DESKTOP_GRILL_RPC_DESKTOP_HINT =
+  `Pi Desktop child env ${PI_DESKTOP_GRILL_ENV}=${PI_DESKTOP_GRILL_VALUE}` as const
+
+/** Shape of {@link piDesktopGrillChildEnv} — must stay aligned with pi-grill `piDesktopGrillRpc()`. */
+export type PiDesktopGrillChildEnv = { [PI_DESKTOP_GRILL_ENV]: typeof PI_DESKTOP_GRILL_VALUE }
+
+/** Must match pi-grill `PI_DESKTOP_GRILL_CHILD_ENV`; missing on child surfaces {@link PI_DESKTOP_GRILL_RPC_DESKTOP_HINT}. Spread last in {@link buildPiRunEnv}. */
+export const PI_DESKTOP_GRILL_CHILD_FLAG = {
+  [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
+} satisfies PiDesktopGrillChildEnv
+
+/** pi-grill export name for {@link PI_DESKTOP_GRILL_CHILD_FLAG}; merged last in {@link buildPiRunEnv}. */
+/** Spread into every Pi child env via {@link buildPiRunEnv} (last wins). */
+export const PI_DESKTOP_GRILL_CHILD_ENV = PI_DESKTOP_GRILL_CHILD_FLAG
+
+/** Copy of {@link PI_DESKTOP_GRILL_CHILD_ENV} — same pair `buildPiRunEnv` applies last. */
+export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
+  return { ...PI_DESKTOP_GRILL_CHILD_ENV }
+}
+
 /**
- * The environment of one Pi or OMP run: ~/.pi/.env under `base`, the app's
- * own environment by default. `needsShell` is the run's PiCli.needsShell: the
- * app's current-folder search switch reaches the run only when cmd.exe starts
- * it (see childProcessEnv).
+ * Same contract as pi-grill `matchesPiDesktopGrillChildEnv` / `piDesktopGrillRpc()`.
+ * Extra keys in `env` are ignored; every {@link PI_DESKTOP_GRILL_CHILD_ENV} entry must match exactly.
+ */
+export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
+  // Only the exact token `1` enables RPC (not `-1`, `01`, `true`, padded variants).
+  return Object.entries(PI_DESKTOP_GRILL_CHILD_ENV).every(([key, value]) => env[key] === value)
+}
+
+/**
+ * pi-grill `matchesPiDesktopGrillChildEnv`; same function as {@link matchesPiDesktopGrillChildFlag}.
+ * Used by pi-grill `piDesktopGrillRpc()` against the child `process.env`.
+ */
+export const matchesPiDesktopGrillChildEnv = matchesPiDesktopGrillChildFlag
+
+/** pi-grill `piDesktopGrillRpc()` for a child env object (e.g. {@link buildPiRunEnv} output); equivalent to {@link matchesPiDesktopGrillChildEnv}. */
+export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
+  return matchesPiDesktopGrillChildEnv(env)
+}
+
+/**
+ * pi-grill name for {@link piDesktopGrillRpcEnabled} (defaults to `process.env` when omitted).
+ * pi-grill uses the same name with no args and reads `process.env` in the child.
+ * Always returns the same boolean as {@link piDesktopGrillRpcEnabled} for the same `env`.
+ */
+export function piDesktopGrillRpc(env: NodeJS.ProcessEnv = process.env): boolean {
+  return matchesPiDesktopGrillChildEnv(env) // pi-grill `piDesktopGrillRpc()` without args
+}
+
+/**
+ * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
+ * {@link PI_DESKTOP_GRILL_CHILD_ENV} last so callers cannot disable grill RPC (even empty or missing base values).
+ * `needsShell` controls current-folder search via `childProcessEnv`; grill RPC env is set for direct and shell launches alike.
+ *
+ * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}, {@link piDesktopGrillRpcEnabled}, and {@link piDesktopGrillRpc}.
+ * Pi Desktop RPC must pass `/grill <idea>`; pi-grill throws when args are empty without TUI input.
+ * Also enables headless `grill_ask` when {@link PI_DESKTOP_GRILL_ENV} is set on the child.
  */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return childProcessEnv(needsShell, { ...loadPiDotenv(), ...base })
+  return childProcessEnv(needsShell, {
+    ...loadPiDotenv(),
+    ...base,
+    ...PI_DESKTOP_GRILL_CHILD_ENV,
+  })
 }
 
 const MAX_PENDING_RESPONSES = 64

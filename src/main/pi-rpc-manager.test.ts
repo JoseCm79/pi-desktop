@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -8,6 +8,16 @@ import {
   buildPiArgs,
   buildPiInvocation,
   buildPiRunEnv,
+  PI_DESKTOP_GRILL_ENV,
+  PI_DESKTOP_GRILL_VALUE,
+  PI_DESKTOP_GRILL_CHILD_FLAG,
+  PI_DESKTOP_GRILL_CHILD_ENV,
+  PI_DESKTOP_GRILL_RPC_DESKTOP_HINT,
+  matchesPiDesktopGrillChildFlag,
+  matchesPiDesktopGrillChildEnv,
+  piDesktopGrillChildEnv,
+  piDesktopGrillRpcEnabled,
+  piDesktopGrillRpc,
   detectPiInstallations,
   findNodeBinary,
   PiRpcManager,
@@ -18,6 +28,7 @@ import {
   setPiExecutableOverride,
   toPiCli,
   type PiCli,
+  type PiDesktopGrillChildEnv,
 } from './pi-rpc-manager'
 import type { PiResolution, ResolutionDeps } from './pi-binary-resolution'
 import { appLog } from './app-log'
@@ -594,6 +605,163 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   } finally {
     disableCwdExecutableSearch({}, process.platform)
   }
+})
+
+describe('Pi Desktop grill RPC env', () => {
+  test('matchesPiDesktopGrillChildFlag accepts minimal grill-only env', () => {
+    const minimal = { [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE }
+    assert.equal(matchesPiDesktopGrillChildFlag(minimal), true)
+    assert.equal(piDesktopGrillRpc(minimal), true)
+    assert.equal(piDesktopGrillRpcEnabled(minimal), true)
+    assert.equal(matchesPiDesktopGrillChildEnv(minimal), true)
+    assert.equal(matchesPiDesktopGrillChildEnv(minimal), matchesPiDesktopGrillChildFlag(minimal))
+    assert.equal(piDesktopGrillRpc(minimal), piDesktopGrillRpcEnabled(minimal))
+    assert.equal(piDesktopGrillRpc({ ...minimal, OTHER: 'vars' }), true)
+    assert.equal(matchesPiDesktopGrillChildFlag({ ...PI_DESKTOP_GRILL_CHILD_ENV, FOO: 'bar' }), true)
+  })
+
+  test('pi-grill env names match pi-desktop exports', () => {
+    assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
+    assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
+    assert.equal(
+      PI_DESKTOP_GRILL_RPC_DESKTOP_HINT,
+      `Pi Desktop child env ${PI_DESKTOP_GRILL_ENV}=${PI_DESKTOP_GRILL_VALUE}`,
+    )
+    assert.deepEqual(Object.keys(PI_DESKTOP_GRILL_CHILD_ENV), [PI_DESKTOP_GRILL_ENV])
+    assert.equal(Object.keys(PI_DESKTOP_GRILL_CHILD_ENV).length, 1)
+    const contract: PiDesktopGrillChildEnv = piDesktopGrillChildEnv()
+    assert.deepEqual(PI_DESKTOP_GRILL_CHILD_FLAG, { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
+    assert.equal(PI_DESKTOP_GRILL_CHILD_ENV, PI_DESKTOP_GRILL_CHILD_FLAG)
+    assert.equal(matchesPiDesktopGrillChildEnv, matchesPiDesktopGrillChildFlag)
+    assert.deepEqual(contract, PI_DESKTOP_GRILL_CHILD_ENV)
+    assert.equal(piDesktopGrillRpc(piDesktopGrillChildEnv()), true)
+    assert.equal(piDesktopGrillRpcEnabled(piDesktopGrillChildEnv()), true)
+    assert.equal(piDesktopGrillRpcEnabled(PI_DESKTOP_GRILL_CHILD_ENV), true)
+    assert.equal(matchesPiDesktopGrillChildFlag(PI_DESKTOP_GRILL_CHILD_FLAG), true)
+  })
+
+  test('piDesktopGrillChildEnv returns a mutable copy', () => {
+    const env = piDesktopGrillChildEnv()
+    env.PI_DESKTOP_GRILL = '0'
+    assert.equal(PI_DESKTOP_GRILL_CHILD_FLAG.PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    assert.equal(piDesktopGrillChildEnv().PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+  })
+
+  test('buildPiRunEnv grill keys match piDesktopGrillChildEnv', () => {
+    for (const needsShell of [false, true] as const) {
+      const env = buildPiRunEnv(needsShell, { EXTRA: '1' })
+      const slice = Object.fromEntries(Object.keys(PI_DESKTOP_GRILL_CHILD_ENV).map((key) => [key, env[key]]))
+      assert.deepEqual(slice, piDesktopGrillChildEnv())
+      assert.equal(env.EXTRA, '1')
+      assert.equal(piDesktopGrillRpc(env), true)
+      assert.equal(piDesktopGrillRpcEnabled(env), true)
+      assert.equal(matchesPiDesktopGrillChildEnv(env), true)
+    }
+  })
+
+  test('piDesktopGrillRpcEnabled matches buildPiRunEnv child env', () => {
+    for (const needsShell of [false, true] as const) {
+      const env = buildPiRunEnv(needsShell, { PATH: 'x' })
+      assert.equal(piDesktopGrillRpcEnabled(env), true)
+      assert.equal(piDesktopGrillRpcEnabled(env), matchesPiDesktopGrillChildFlag(env))
+    }
+    assert.equal(piDesktopGrillRpcEnabled({}), false)
+    assert.equal(piDesktopGrillRpc({}), false)
+    assert.equal(matchesPiDesktopGrillChildFlag({}), false)
+    assert.equal(piDesktopGrillRpc(buildPiRunEnv(false, { PATH: 'x' })), true)
+    assert.equal(piDesktopGrillRpc(buildPiRunEnv(true, { PATH: 'x' })), true)
+  })
+
+  test('buildPiRunEnv(false,{PATH:\'x\'}) sets PI_DESKTOP_GRILL to 1', () => {
+    const shellEnv = buildPiRunEnv(true, { PATH: 'x' })
+    assert.equal(shellEnv[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(matchesPiDesktopGrillChildFlag(shellEnv), true)
+    assert.equal(matchesPiDesktopGrillChildEnv(shellEnv), true)
+    assert.equal(piDesktopGrillRpcEnabled(shellEnv), true)
+    assert.equal(piDesktopGrillRpc(shellEnv), true)
+    assert.equal(shellEnv.PATH, 'x')
+    assert.deepEqual(
+      { [PI_DESKTOP_GRILL_ENV]: shellEnv[PI_DESKTOP_GRILL_ENV] } satisfies PiDesktopGrillChildEnv,
+      PI_DESKTOP_GRILL_CHILD_ENV,
+    )
+    const env = buildPiRunEnv(false, { PATH: 'x' })
+    assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(env.PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    assert.equal(typeof env.PI_DESKTOP_GRILL, 'string')
+    assert.equal(env.PATH, 'x')
+    assert.equal(matchesPiDesktopGrillChildFlag(env), true)
+    assert.equal(matchesPiDesktopGrillChildEnv(env), true)
+    assert.equal(piDesktopGrillRpc(env), true)
+    assert.equal(piDesktopGrillRpcEnabled(env), true)
+    assert.equal(piDesktopGrillRpcEnabled(env), matchesPiDesktopGrillChildEnv(env))
+    assert.equal(piDesktopGrillRpcEnabled(shellEnv), matchesPiDesktopGrillChildEnv(shellEnv))
+    const childSlice = { [PI_DESKTOP_GRILL_ENV]: env[PI_DESKTOP_GRILL_ENV] } satisfies PiDesktopGrillChildEnv
+    assert.deepEqual(childSlice, PI_DESKTOP_GRILL_CHILD_ENV)
+  })
+
+  test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
+    for (const needsShell of [false, true] as const) {
+      const built = buildPiRunEnv(needsShell, {})
+      assert.equal(matchesPiDesktopGrillChildFlag(built), true)
+      assert.equal(piDesktopGrillRpcEnabled(built), true)
+      assert.equal(piDesktopGrillRpc(built), piDesktopGrillRpcEnabled(built))
+      assert.equal(buildPiRunEnv(needsShell, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    }
+    const env = buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0', OTHER: 'x' })
+    assert.equal(
+      buildPiRunEnv(true, { [PI_DESKTOP_GRILL_ENV]: undefined as unknown as string })[PI_DESKTOP_GRILL_ENV],
+      PI_DESKTOP_GRILL_VALUE,
+    )
+    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(buildPiRunEnv(true, { [PI_DESKTOP_GRILL_ENV]: ' ' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: 'off' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    for (const [key, value] of Object.entries(PI_DESKTOP_GRILL_CHILD_ENV)) {
+      assert.equal(env[key], value)
+    }
+    assert.equal(env.OTHER, 'x')
+    assert.deepEqual(piDesktopGrillChildEnv(), PI_DESKTOP_GRILL_CHILD_ENV)
+    for (const [key, value] of Object.entries(PI_DESKTOP_GRILL_CHILD_ENV)) {
+      assert.equal(buildPiRunEnv(false, { [key]: 'wrong' })[key], value)
+    }
+    assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { PATH: 'x' })), true)
+    assert.equal(
+      matchesPiDesktopGrillChildFlag({ ...buildPiRunEnv(false, { PATH: 'x' }), UNRELATED: 'n' }),
+      true,
+    )
+    assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })), true)
+    assert.equal(matchesPiDesktopGrillChildFlag(piDesktopGrillChildEnv()), true)
+    assert.equal(matchesPiDesktopGrillChildFlag(PI_DESKTOP_GRILL_CHILD_ENV), true)
+    // Mirrors pi-grill `piDesktopGrillRpc()` strict token check (not boolean-ish env vars).
+    const grillRpcDisabled: NodeJS.ProcessEnv[] = [
+      {},
+      { pi_desktop_grill: PI_DESKTOP_GRILL_VALUE },
+      { [PI_DESKTOP_GRILL_ENV]: '0' },
+      { [PI_DESKTOP_GRILL_ENV]: '01' },
+      { [PI_DESKTOP_GRILL_ENV]: '1.0' },
+      { [PI_DESKTOP_GRILL_ENV]: '2' },
+      { [PI_DESKTOP_GRILL_ENV]: '-1' },
+      { [PI_DESKTOP_GRILL_ENV]: 'true' },
+      { [PI_DESKTOP_GRILL_ENV]: 'false' },
+      { [PI_DESKTOP_GRILL_ENV]: 'null' },
+      { [PI_DESKTOP_GRILL_ENV]: 'yes' },
+      { [PI_DESKTOP_GRILL_ENV]: 'on' },
+      { [PI_DESKTOP_GRILL_ENV]: 'off' },
+      { [PI_DESKTOP_GRILL_ENV]: '1 ' },
+      { [PI_DESKTOP_GRILL_ENV]: '1\n' },
+      { [PI_DESKTOP_GRILL_ENV]: '\t1' },
+      { [PI_DESKTOP_GRILL_ENV]: '1\t' },
+      { [PI_DESKTOP_GRILL_ENV]: ' 1' },
+      { [PI_DESKTOP_GRILL_ENV]: undefined },
+      { [PI_DESKTOP_GRILL_ENV]: '' },
+    ]
+    for (const bad of grillRpcDisabled) {
+      assert.equal(matchesPiDesktopGrillChildFlag(bad), false)
+      assert.equal(matchesPiDesktopGrillChildEnv(bad), false)
+      assert.equal(piDesktopGrillRpcEnabled(bad), false)
+      assert.equal(piDesktopGrillRpc(bad), false)
+    }
+    assert.equal(matchesPiDesktopGrillChildFlag({ Pi_Desktop_Grill: PI_DESKTOP_GRILL_VALUE }), false)
+  })
 })
 
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
