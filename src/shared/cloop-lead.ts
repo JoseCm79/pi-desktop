@@ -9,15 +9,21 @@ export function grillCommand(idea: string): string {
   return `/grill ${idea}`
 }
 
+/** Send the grill command, show the empty notice, or leave the message alone. */
+export type CloopOutgoing =
+  | { action: 'send'; text: string }
+  | { action: 'notice'; text: string }
+  | { action: 'keep' }
+
 /**
- * Text to send on the current session, the empty-cloop notice, or null when
- * the message is not a leading cloop command.
+ * A leading cloop idea is sent as `/grill <idea>` on the current session.
+ * A bare cloop is a notice and is not sent. Anything else is kept as typed.
  */
-export function outgoingFromCloop(text: string): string | null {
+export function outgoingFromCloop(text: string): CloopOutgoing {
   const lead = parseCloopLead(text)
-  if (!lead) return null
-  if ('error' in lead) return EMPTY_CLOOP_MESSAGE
-  return grillCommand(lead.idea)
+  if (!lead) return { action: 'keep' }
+  if ('error' in lead) return { action: 'notice', text: EMPTY_CLOOP_MESSAGE }
+  return { action: 'send', text: grillCommand(lead.idea) }
 }
 
 /**

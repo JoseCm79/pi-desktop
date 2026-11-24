@@ -3,7 +3,7 @@ import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme 
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
-import { EMPTY_CLOOP_MESSAGE, outgoingFromCloop } from '../../shared/cloop-lead'
+import { outgoingFromCloop } from '../../shared/cloop-lead'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -1410,16 +1410,16 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
 
   sendPrompt: async (message, options) => {
     const rewritten = outgoingFromCloop(message)
-    if (rewritten === EMPTY_CLOOP_MESSAGE) {
+    if (rewritten.action === 'notice') {
       get().addMessage({
         id: generateId(),
         role: 'system',
-        content: EMPTY_CLOOP_MESSAGE,
+        content: rewritten.text,
         timestamp: Date.now(),
       })
       return
     }
-    const outgoing = rewritten ?? message
+    const outgoing = rewritten.action === 'send' ? rewritten.text : message
 
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {

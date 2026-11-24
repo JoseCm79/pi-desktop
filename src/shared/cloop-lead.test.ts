@@ -18,9 +18,16 @@ test("parseCloopLead('cloop') returns empty", () => {
 })
 
 test('outgoingFromCloop sends /grill, ignores a later cloop, and notices an empty one', () => {
-  assert.equal(outgoingFromCloop('cloop arregla el login'), '/grill arregla el login')
-  assert.equal(outgoingFromCloop('luego cloop'), null)
-  assert.equal(outgoingFromCloop('cloop'), EMPTY_CLOOP_MESSAGE)
+  assert.deepEqual(outgoingFromCloop('cloop arregla el login'), {
+    action: 'send',
+    text: '/grill arregla el login',
+  })
+  assert.deepEqual(outgoingFromCloop('luego cloop'), { action: 'keep' })
+  assert.deepEqual(outgoingFromCloop('cloop'), { action: 'notice', text: EMPTY_CLOOP_MESSAGE })
+  assert.deepEqual(outgoingFromCloop(`cloop ${EMPTY_CLOOP_MESSAGE}`), {
+    action: 'send',
+    text: `/grill ${EMPTY_CLOOP_MESSAGE}`,
+  })
 })
 
 test('cloop must be its own word, and the idea keeps internal spacing trimmed', () => {
