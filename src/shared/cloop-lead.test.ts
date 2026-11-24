@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EMPTY_CLOOP_MESSAGE, parseCloopLead } from './cloop-lead'
+import { EMPTY_CLOOP_MESSAGE, grillCommand, parseCloopLead } from './cloop-lead'
 
 test("parseCloopLead('cloop arregla el login') returns the idea", () => {
   assert.deepEqual(parseCloopLead('cloop arregla el login'), { idea: 'arregla el login' })
+  assert.equal(grillCommand('arregla el login'), '/grill arregla el login')
 })
 
 test("parseCloopLead('luego cloop') returns null", () => {

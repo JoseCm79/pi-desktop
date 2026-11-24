@@ -3,7 +3,7 @@ import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme 
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
-import { EMPTY_CLOOP_MESSAGE, parseCloopLead } from '../../shared/cloop-lead'
+import { EMPTY_CLOOP_MESSAGE, grillCommand, parseCloopLead } from '../../shared/cloop-lead'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -1419,7 +1419,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       })
       return
     }
-    const outgoing = cloop ? `/grill ${cloop.idea}` : message
+    const outgoing = cloop ? grillCommand(cloop.idea) : message
 
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {

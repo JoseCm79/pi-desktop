@@ -4,6 +4,11 @@ export type CloopLead = { idea: string } | { error: 'empty' }
 /** Shown when the user sends `cloop` with no idea. The prompt is not sent. */
 export const EMPTY_CLOOP_MESSAGE = 'Escribe la idea despues de cloop.'
 
+/** The same-session prompt for a cloop idea. */
+export function grillCommand(idea: string): string {
+  return `/grill ${idea}`
+}
+
 /**
  * `cloop` only counts at the start of the text.
  * `cloop arregla el login` is an idea. `cloop` alone is empty. `luego cloop` is not a command.
