@@ -212,3 +212,42 @@ export const TREE_MENU_IDS = [
 ] as const
 
 export type TreeMenuId = (typeof TREE_MENU_IDS)[number]
+
+const DRAG_THRESHOLD_PX = 4
+
+/** True once the pointer has moved at least four pixels on either axis (drag, not click). */
+export function dragPastThreshold(dx: number, dy: number): boolean {
+  return Math.max(Math.abs(dx), Math.abs(dy)) >= DRAG_THRESHOLD_PX
+}
+
+export type RowClickAction =
+  | { kind: 'range'; path: string }
+  | { kind: 'toggle'; path: string }
+  | { kind: 'select-dir'; path: string }
+  | { kind: 'open-file'; path: string }
+
+/** Plain click on a folder selects it without toggling expand; files open on click. */
+export function rowClick(
+  path: string,
+  isDirectory: boolean,
+  modifiers: { shiftKey: boolean; toggleKey: boolean; hasAnchor: boolean }
+): RowClickAction {
+  const normalized = normRel(path)
+  if (modifiers.shiftKey && modifiers.hasAnchor) return { kind: 'range', path: normalized }
+  if (modifiers.toggleKey) return { kind: 'toggle', path: normalized }
+  if (isDirectory) return { kind: 'select-dir', path: normalized }
+  return { kind: 'open-file', path: normalized }
+}
+
+/** Target folder for create/paste when the selection is a file vs folder. */
+export function createDestination(paths: readonly string[], isDirectory: boolean): string {
+  const roots = selectionRoots(paths)
+  if (roots.length !== 1) return roots[0] ? parentDir(roots[0]) : ''
+  if (isDirectory) return normRel(roots[0])
+  return parentDir(roots[0])
+}
+
+/** Folder that should receive a drop for this row (the row itself or its parent). */
+export function dropDirectory(path: string, isDirectory: boolean): string {
+  return isDirectory ? normRel(path) : parentDir(path)
+}
