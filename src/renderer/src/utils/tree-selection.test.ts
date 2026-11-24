@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  arrowAction,
   baseName,
   clipboardFrom,
   isSafeEntryName,
@@ -64,4 +65,41 @@ test('cut paste into the current parent is a no-op', () => {
 test('cut paste into a descendant throws into-self', () => {
   const clip = clipboardFrom('cut', ['src'])
   assert.throws(() => pasteOps(clip, 'src/inner', [], () => true), (error: Error) => error.message === 'into-self')
+})
+
+const visibleRows = ['src', 'src/a.ts', 'src/b.ts', 'readme.md']
+const expandedSrc = new Set(['src'])
+const isTreeDir = (path: string) => path === 'src'
+const firstTreeChild = (path: string) => (path === 'src' ? 'src/a.ts' : null)
+
+function arrowCtx(selected: string | null, expanded: ReadonlySet<string> = expandedSrc) {
+  return {
+    visible: visibleRows,
+    selected,
+    expanded,
+    isDirectory: isTreeDir,
+    firstChild: firstTreeChild,
+  }
+}
+
+test('arrow down and up with no selection pick visible ends', () => {
+  assert.deepEqual(arrowAction('ArrowDown', arrowCtx(null)), { kind: 'select', path: 'src' })
+  assert.deepEqual(arrowAction('ArrowUp', arrowCtx(null)), { kind: 'select', path: 'readme.md' })
+})
+
+test('arrow left on an expanded folder collapses it', () => {
+  assert.deepEqual(arrowAction('ArrowLeft', arrowCtx('src')), { kind: 'collapse', path: 'src' })
+})
+
+test('arrow left on a nested file selects the parent folder', () => {
+  assert.deepEqual(arrowAction('ArrowLeft', arrowCtx('src/a.ts')), { kind: 'select', path: 'src' })
+})
+
+test('arrow right expands a closed folder or selects its first child', () => {
+  assert.deepEqual(arrowAction('ArrowRight', arrowCtx('src', new Set())), { kind: 'expand', path: 'src' })
+  assert.deepEqual(arrowAction('ArrowRight', arrowCtx('src')), { kind: 'select', path: 'src/a.ts' })
+})
+
+test('arrow down at the last visible row is a no-op', () => {
+  assert.deepEqual(arrowAction('ArrowDown', arrowCtx('readme.md')), { kind: 'none' })
 })
