@@ -633,6 +633,9 @@ describe('Pi Desktop grill RPC env', () => {
   })
 
   test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
+    for (const needsShell of [false, true] as const) {
+      assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(needsShell, {})), true)
+    }
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { PATH: 'x' })), true)
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })), true)
     assert.equal(matchesPiDesktopGrillChildFlag(piDesktopGrillChildEnv()), true)
