@@ -603,6 +603,7 @@ test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
   assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
   const env = buildPiRunEnv(false, { PATH: 'x' })
   assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+  assert.equal(env.PI_DESKTOP_GRILL, '1')
   assert.equal(env.PATH, 'x')
   assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
   assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
