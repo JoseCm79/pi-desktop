@@ -1,7 +1,12 @@
-import React from 'react'
+import React, { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { clsx } from 'clsx'
 import type { GrillTurn } from '../../../shared/grill-turn'
+
+export type GrillWrittenArtifacts = {
+  specPath: string
+  verifierPath: string
+}
 
 export function GrillBar({
   ideaOpen,
@@ -56,7 +61,7 @@ export function GrillCard({
   turn,
   busy,
   onSelectOption,
-  onConfirm,
+  onConfirm: _onConfirm,
   onAnother,
 }: {
   turn: GrillTurn
@@ -65,18 +70,59 @@ export function GrillCard({
   onConfirm: () => void
   onAnother: () => void
 }): React.JSX.Element {
+  void _onConfirm
   const { t } = useTranslation()
+  const [written, setWritten] = useState<GrillWrittenArtifacts | null>(null)
+  const [confirming, setConfirming] = useState(false)
+  const [confirmError, setConfirmError] = useState<string | null>(null)
+
+  const writeGrillArtifacts = useCallback(async () => {
+    setConfirming(true)
+    setConfirmError(null)
+    try {
+      const result = (await window.piDesktop.grill.confirm()) as GrillWrittenArtifacts
+      if (
+        !result ||
+        typeof result !== 'object' ||
+        typeof result.specPath !== 'string' ||
+        typeof result.verifierPath !== 'string'
+      ) {
+        throw new Error(t('grill.invalid'))
+      }
+      setWritten({ specPath: result.specPath, verifierPath: result.verifierPath })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('grill.invalid')
+      setConfirmError(message)
+    } finally {
+      setConfirming(false)
+    }
+  }, [t])
+
+  const confirmBusy = busy || confirming
 
   if (turn.type === 'confirm') {
+    if (written) {
+      return (
+        <motionCard>
+          <header className="text-xs font-medium uppercase tracking-wide text-muted">{t('grill.confirm')}</header>
+          <ul className="mt-3 space-y-1 font-mono text-xs text-primary">
+            <li>{written.specPath}</li>
+            <li>{written.verifierPath}</li>
+          </ul>
+          <p className="mt-3 text-xs text-dim">Cloop no se ha iniciado.</p>
+        </motionCard>
+      )
+    }
     return (
       <motionCard>
         <header className="text-xs font-medium uppercase tracking-wide text-muted">{t('grill.ask')}</header>
         <p className="mt-3 whitespace-pre-wrap text-sm text-primary">{turn.summary}</p>
+        {confirmError ? <p className="mt-2 text-xs text-red-400">{confirmError}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <GrillActionButton onClick={onConfirm} disabled={busy} primary>
+          <GrillActionButton onClick={() => void writeGrillArtifacts()} disabled={confirmBusy} primary>
             {t('grill.confirm')}
           </GrillActionButton>
-          <GrillActionButton onClick={onAnother} disabled={busy}>
+          <GrillActionButton onClick={onAnother} disabled={confirmBusy}>
             {t('grill.another')}
           </GrillActionButton>
         </div>
