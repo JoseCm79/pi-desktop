@@ -724,6 +724,7 @@ describe('Pi Desktop grill RPC env', () => {
       { [PI_DESKTOP_GRILL_ENV]: 'on' },
       { [PI_DESKTOP_GRILL_ENV]: '1 ' },
       { [PI_DESKTOP_GRILL_ENV]: '1\n' },
+      { [PI_DESKTOP_GRILL_ENV]: '\t1' },
       { [PI_DESKTOP_GRILL_ENV]: ' 1' },
       { [PI_DESKTOP_GRILL_ENV]: undefined },
       { [PI_DESKTOP_GRILL_ENV]: '' },

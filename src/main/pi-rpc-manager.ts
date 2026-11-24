@@ -617,7 +617,7 @@ export function buildPiInvocation(
 
 /** Env var pi-grill reads for headless `/grill` in Pi Desktop RPC sessions (T2: always set via {@link buildPiRunEnv}). */
 export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
-/** pi-grill requires exact string match (`===`); not a boolean or numeric env value. */
+/** pi-grill requires exact string match (`===`); not a boolean, numeric, or padded env value. */
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
 /** pi-grill appends this when RPC/TUI is missing; keep in sync with `pi-grill/grill.ts`. */
