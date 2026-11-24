@@ -645,6 +645,7 @@ export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
  * Unrelated keys in `env` are ignored; only {@link PI_DESKTOP_GRILL_CHILD_ENV} must match.
  */
 export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
+  // Truthy strings like `true` or `yes` do not enable RPC; only `PI_DESKTOP_GRILL_VALUE`.
   return Object.entries(PI_DESKTOP_GRILL_CHILD_ENV).every(([key, value]) => env[key] === value)
 }
 
