@@ -677,6 +677,7 @@ describe('Pi Desktop grill RPC env', () => {
       const built = buildPiRunEnv(needsShell, {})
       assert.equal(matchesPiDesktopGrillChildFlag(built), true)
       assert.equal(piDesktopGrillRpcEnabled(built), true)
+      assert.equal(piDesktopGrillRpc(built), piDesktopGrillRpcEnabled(built))
       assert.equal(buildPiRunEnv(needsShell, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
     }
     const env = buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0', OTHER: 'x' })

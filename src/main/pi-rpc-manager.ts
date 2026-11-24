@@ -656,7 +656,10 @@ export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
   return matchesPiDesktopGrillChildFlag(env)
 }
 
-/** pi-grill name for {@link piDesktopGrillRpcEnabled} (defaults to `process.env` when omitted). */
+/**
+ * pi-grill name for {@link piDesktopGrillRpcEnabled} (defaults to `process.env` when omitted).
+ * pi-grill uses the same name with no args and reads `process.env` in the child.
+ */
 export function piDesktopGrillRpc(env: NodeJS.ProcessEnv = process.env): boolean {
   return piDesktopGrillRpcEnabled(env)
 }
