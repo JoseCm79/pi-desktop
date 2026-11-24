@@ -620,6 +620,10 @@ export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
 /** pi-grill requires exact string match (`===`); not a boolean or numeric env value. */
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
+/** pi-grill appends this when RPC/TUI is missing; keep in sync with `pi-grill/grill.ts`. */
+export const PI_DESKTOP_GRILL_RPC_DESKTOP_HINT =
+  `Pi Desktop child env ${PI_DESKTOP_GRILL_ENV}=${PI_DESKTOP_GRILL_VALUE}` as const
+
 /** Shape of {@link piDesktopGrillChildEnv} — must stay aligned with pi-grill `piDesktopGrillRpc()`. */
 export type PiDesktopGrillChildEnv = { [PI_DESKTOP_GRILL_ENV]: typeof PI_DESKTOP_GRILL_VALUE }
 
