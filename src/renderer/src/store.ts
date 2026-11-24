@@ -3,7 +3,7 @@ import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme 
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
-import { EMPTY_CLOOP_MESSAGE, grillCommand, parseCloopLead } from '../../shared/cloop-lead'
+import { EMPTY_CLOOP_MESSAGE, outgoingFromCloop } from '../../shared/cloop-lead'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -1409,8 +1409,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   // ─── Prompts ──────────────────────────────────────────────────────────
 
   sendPrompt: async (message, options) => {
-    const cloop = parseCloopLead(message)
-    if (cloop && 'error' in cloop) {
+    const rewritten = outgoingFromCloop(message)
+    if (rewritten === EMPTY_CLOOP_MESSAGE) {
       get().addMessage({
         id: generateId(),
         role: 'system',
@@ -1419,7 +1419,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       })
       return
     }
-    const outgoing = cloop ? grillCommand(cloop.idea) : message
+    const outgoing = rewritten ?? message
 
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {

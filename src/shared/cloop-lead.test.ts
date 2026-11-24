@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { EMPTY_CLOOP_MESSAGE, grillCommand, parseCloopLead } from './cloop-lead'
+import { EMPTY_CLOOP_MESSAGE, grillCommand, outgoingFromCloop, parseCloopLead } from './cloop-lead'
 
 test("parseCloopLead('cloop arregla el login') returns the idea", () => {
   assert.deepEqual(parseCloopLead('cloop arregla el login'), { idea: 'arregla el login' })
@@ -15,6 +15,12 @@ test("parseCloopLead('cloop') returns empty", () => {
   assert.deepEqual(parseCloopLead('cloop'), { error: 'empty' })
   assert.deepEqual(parseCloopLead('  cloop   '), { error: 'empty' })
   assert.equal(EMPTY_CLOOP_MESSAGE, 'Escribe la idea despues de cloop.')
+})
+
+test('outgoingFromCloop sends /grill, ignores a later cloop, and notices an empty one', () => {
+  assert.equal(outgoingFromCloop('cloop arregla el login'), '/grill arregla el login')
+  assert.equal(outgoingFromCloop('luego cloop'), null)
+  assert.equal(outgoingFromCloop('cloop'), EMPTY_CLOOP_MESSAGE)
 })
 
 test('cloop must be its own word, and the idea keeps internal spacing trimmed', () => {

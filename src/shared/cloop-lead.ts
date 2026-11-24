@@ -10,6 +10,17 @@ export function grillCommand(idea: string): string {
 }
 
 /**
+ * Text to send on the current session, the empty-cloop notice, or null when
+ * the message is not a leading cloop command.
+ */
+export function outgoingFromCloop(text: string): string | null {
+  const lead = parseCloopLead(text)
+  if (!lead) return null
+  if ('error' in lead) return EMPTY_CLOOP_MESSAGE
+  return grillCommand(lead.idea)
+}
+
+/**
  * `cloop` only counts at the start of the text.
  * `cloop arregla el login` is an idea. `cloop` alone is empty. `luego cloop` is not a command.
  * Callers send `grillCommand(idea)` on the current session and show `EMPTY_CLOOP_MESSAGE` without sending when the idea is missing.
