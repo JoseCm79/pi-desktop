@@ -652,6 +652,8 @@ describe('Pi Desktop grill RPC env', () => {
       const env = buildPiRunEnv(needsShell, { EXTRA: '1' })
       const slice = Object.fromEntries(Object.keys(PI_DESKTOP_GRILL_CHILD_ENV).map((key) => [key, env[key]]))
       assert.deepEqual(slice, piDesktopGrillChildEnv())
+      assert.equal(env.EXTRA, '1')
+      assert.equal(piDesktopGrillRpc(env), true)
     }
   })
 
