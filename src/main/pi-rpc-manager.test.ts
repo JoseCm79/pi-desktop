@@ -614,6 +614,7 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(piDesktopGrillRpc(minimal), true)
     assert.equal(piDesktopGrillRpcEnabled(minimal), true)
     assert.equal(matchesPiDesktopGrillChildEnv(minimal), true)
+    assert.equal(piDesktopGrillRpc(minimal), piDesktopGrillRpcEnabled(minimal))
   })
 
   test('pi-grill env names match pi-desktop exports', () => {
