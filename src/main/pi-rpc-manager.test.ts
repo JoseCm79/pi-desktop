@@ -601,6 +601,10 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   }
 })
 
+function piDesktopGrillRpcWouldAllow(env: NodeJS.ProcessEnv): boolean {
+  return Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG).every(([key, value]) => env[key] === value)
+}
+
 describe('Pi Desktop grill RPC env', () => {
   test('pi-grill env names match pi-desktop exports', () => {
     assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
@@ -629,6 +633,12 @@ describe('Pi Desktop grill RPC env', () => {
     }
     assert.equal(env.OTHER, 'x')
     assert.deepEqual(piDesktopGrillChildEnv(), PI_DESKTOP_GRILL_CHILD_FLAG)
+  })
+
+  test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
+    assert.equal(piDesktopGrillRpcWouldAllow(buildPiRunEnv(false, { PATH: 'x' })), true)
+    assert.equal(piDesktopGrillRpcWouldAllow(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })), true)
+    assert.equal(piDesktopGrillRpcWouldAllow({ [PI_DESKTOP_GRILL_ENV]: '0' }), false)
   })
 })
 
