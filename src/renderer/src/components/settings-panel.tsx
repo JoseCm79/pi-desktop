@@ -1370,7 +1370,9 @@ function GrillModelPicker(): React.JSX.Element {
   const persist = async (value: string): Promise<void> => {
     const parsed = parseGrillModelOptionValue(value)
     if (!parsed) return
-    await window.piDesktop.settings.save({ grillModel: parsed } as Partial<AppSettings>)
+    const model = grillModelFromSettings({ grillModel: parsed })
+    if (!model) return
+    await window.piDesktop.settings.save({ grillModel: model } as Partial<AppSettings>)
     await loadSettings()
   }
 
