@@ -14,3 +14,8 @@ test("parseCloopLead('cloop') returns empty", () => {
   assert.deepEqual(parseCloopLead('cloop'), { error: 'empty' })
   assert.deepEqual(parseCloopLead('  cloop   '), { error: 'empty' })
 })
+
+test('cloop must be its own word, and the idea keeps internal spacing trimmed', () => {
+  assert.equal(parseCloopLead('cloops the login'), null)
+  assert.deepEqual(parseCloopLead('cloop\tarregla el login'), { idea: 'arregla el login' })
+})
