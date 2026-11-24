@@ -648,6 +648,9 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
   return Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG).every(([key, value]) => env[key] === value)
 }
 
+/** pi-grill name for {@link matchesPiDesktopGrillChildFlag}. */
+export const matchesPiDesktopGrillChildEnv = matchesPiDesktopGrillChildFlag
+
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
  * {@link PI_DESKTOP_GRILL_CHILD_FLAG} last so callers cannot disable grill RPC.

@@ -14,6 +14,7 @@ import {
   PI_DESKTOP_GRILL_CHILD_ENV,
   PI_DESKTOP_GRILL_RPC_DESKTOP_HINT,
   matchesPiDesktopGrillChildFlag,
+  matchesPiDesktopGrillChildEnv,
   piDesktopGrillChildEnv,
   detectPiInstallations,
   findNodeBinary,
@@ -620,6 +621,7 @@ describe('Pi Desktop grill RPC env', () => {
     const contract: PiDesktopGrillChildEnv = piDesktopGrillChildEnv()
     assert.deepEqual(PI_DESKTOP_GRILL_CHILD_FLAG, { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
     assert.equal(PI_DESKTOP_GRILL_CHILD_ENV, PI_DESKTOP_GRILL_CHILD_FLAG)
+    assert.equal(matchesPiDesktopGrillChildEnv, matchesPiDesktopGrillChildFlag)
     assert.deepEqual(contract, PI_DESKTOP_GRILL_CHILD_FLAG)
   })
 
