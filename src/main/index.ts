@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, protocol, session, shell } from 'electron'
 import { existsSync, mkdirSync } from 'fs'
 import { basename, dirname, join, resolve as resolvePath } from 'path'
 import { isTrustedRendererUrl, RENDERER_INDEX_PATH, RENDERER_INDEX_URL } from './renderer-origin'
@@ -24,6 +24,7 @@ import { getVoiceModelsDir } from './voice-model-store'
 import { applyVoiceGpuSwitches, readVoiceDeviceSync } from './voice-gpu-switches'
 import { getSettingsPath } from './ipc/settings'
 import { disableCwdExecutableSearch } from './windows-exe-search'
+import { startPhoneCompanion, type PhoneCompanion } from './phone-companion'
 
 // First, before anything spawns: Windows must never run a program from the
 // working directory (usually the workspace) when it is started by bare name.
@@ -76,6 +77,8 @@ function getAppIconPath(): string {
 
 let workspaceManager: WorkspaceManager | null = null
 let workspaceTerminals: WorkspaceTerminals | null = null
+let phoneCompanion: PhoneCompanion | null = null
+let phoneStarting: Promise<PhoneCompanion | null> | null = null
 
 // The single main window, tracked so the tray, single-instance relaunch, and
 // macOS dock-activate can all bring it back. `isQuitting` distinguishes a real
@@ -335,6 +338,40 @@ function showMainWindow(): void {
   }
 }
 
+async function invitePhone(): Promise<{ ok: true } | { ok: false; reason: 'disabled' | 'failed' }> {
+  if (process.env.PI_DESKTOP_PHONE === '0') return { ok: false, reason: 'disabled' }
+  if (!workspaceManager) return { ok: false, reason: 'failed' }
+  if (!phoneCompanion && !phoneStarting) {
+    const manager = workspaceManager
+    phoneStarting = startPhoneCompanion(manager)
+      .then((started) => {
+        phoneCompanion = started
+        return started
+      })
+      .finally(() => {
+        phoneStarting = null
+      })
+  }
+  const companion = phoneCompanion ?? (await phoneStarting)
+  if (!companion) {
+    if (Notification.isSupported()) {
+      new Notification({
+        title: 'Pi Desktop',
+        body: 'No se pudo abrir la página del teléfono.',
+      }).show()
+    }
+    return { ok: false, reason: 'failed' }
+  }
+  clipboard.writeText(companion.url)
+  if (Notification.isSupported()) {
+    new Notification({
+      title: 'Pi Desktop',
+      body: 'Enlace copiado. Ábrelo en el teléfono, en el mismo Wi-Fi.',
+    }).show()
+  }
+  return { ok: true }
+}
+
 // ─── Application Menu ────────────────────────────────────────────────────────
 
 function createApplicationMenu(): void {
@@ -363,6 +400,13 @@ function createApplicationMenu(): void {
           click: () => {
             const focusedWindow = BrowserWindow.getFocusedWindow()
             focusedWindow?.webContents.send('menu:open-project')
+          },
+        },
+        { type: 'separator' },
+        {
+          label: 'Teléfono',
+          click: () => {
+            void invitePhone()
           },
         },
         { type: 'separator' },
@@ -512,6 +556,8 @@ app.whenReady().then(async () => {
   createApplicationMenu()
   i18n.on('languageChanged', () => createApplicationMenu())
 
+  ipcMain.handle(IPC_CHANNELS.PHONE_INVITE, () => invitePhone())
+
   // Create main window
   createMainWindow()
 
@@ -594,6 +640,7 @@ app.on('will-quit', (event) => {
   // run before we exit (async I/O isn't guaranteed to finish during shutdown).
   activityStatsStore.flushSync()
   appLog.flushSync()
+  phoneCompanion?.stop()
   workspaceTerminals?.stopAll()
   // Windows: GUI-owned Pi TEMP does not get OS cleanup — wipe on quit.
   cleanupPiChildTempDir()

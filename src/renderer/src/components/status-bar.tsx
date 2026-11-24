@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore, countPromptsWaitingElsewhere, formatPromptsWaiting } from '../store'
 import { agentEngineLabel } from '../../../shared/agent-engine-label'
@@ -11,6 +12,7 @@ import {
   Minimize2,
   Settings,
   Loader2,
+  Smartphone,
   Workflow as WorkflowIcon,
 } from 'lucide-react'
 
@@ -36,6 +38,7 @@ export function StatusBar(): React.JSX.Element {
   const pendingPromptCounts = useAppStore((state) => state.pendingPromptCounts)
   const workflowPanelOpen = useAppStore((state) => state.workflowPanelOpen)
   const workflowRuns = useAppStore((state) => state.workflowRuns)
+  const [phoneCopied, setPhoneCopied] = useState(false)
   const activeWorkflowCount = workflowRuns.filter(
     (run) =>
       (!activeWorkspace || run.workspaceId === activeWorkspace.id) &&
@@ -204,6 +207,23 @@ export function StatusBar(): React.JSX.Element {
           aria-label={terminalOpen ? t('statusBar.hideTerminal') : t('statusBar.showTerminal')}
         >
           <Terminal size={12} />
+        </button>
+
+        <button
+          onClick={() => {
+            void (async () => {
+              const result = await window.piDesktop.phone.invite()
+              if (!result.ok) return
+              setPhoneCopied(true)
+              window.setTimeout(() => setPhoneCopied(false), 2000)
+            })()
+          }}
+          className="flex items-center gap-1 text-dim hover:text-secondary transition-colors"
+          title={t('statusBar.phoneInviteTitle')}
+          aria-label={t('statusBar.phoneInviteTitle')}
+        >
+          <Smartphone size={12} />
+          <span>{phoneCopied ? t('statusBar.phoneCopied') : t('statusBar.phone')}</span>
         </button>
 
         {/* Settings */}
