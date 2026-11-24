@@ -627,7 +627,7 @@ export const PI_DESKTOP_GRILL_RPC_DESKTOP_HINT =
 /** Shape of {@link piDesktopGrillChildEnv} — must stay aligned with pi-grill `piDesktopGrillRpc()`. */
 export type PiDesktopGrillChildEnv = { [PI_DESKTOP_GRILL_ENV]: typeof PI_DESKTOP_GRILL_VALUE }
 
-/** Must match pi-grill `PI_DESKTOP_GRILL_CHILD_ENV`. */
+/** Must match pi-grill `PI_DESKTOP_GRILL_CHILD_ENV`; missing on child surfaces {@link PI_DESKTOP_GRILL_RPC_DESKTOP_HINT}. */
 export const PI_DESKTOP_GRILL_CHILD_FLAG = {
   [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
 } satisfies PiDesktopGrillChildEnv
