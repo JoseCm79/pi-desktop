@@ -661,7 +661,7 @@ export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
  * {@link PI_DESKTOP_GRILL_CHILD_ENV} last so callers cannot disable grill RPC.
  * `needsShell` controls current-folder search via `childProcessEnv`.
  *
- * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}.
+ * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag} and {@link piDesktopGrillRpcEnabled}.
  * Pi Desktop RPC must pass `/grill <idea>`; pi-grill throws when args are empty without TUI input.
  * Also enables headless `grill_ask` when {@link PI_DESKTOP_GRILL_ENV} is set on the child.
  */
