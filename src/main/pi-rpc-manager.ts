@@ -672,7 +672,7 @@ export function piDesktopGrillRpc(env: NodeJS.ProcessEnv = process.env): boolean
 
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
- * {@link PI_DESKTOP_GRILL_CHILD_ENV} last so callers cannot disable grill RPC.
+ * {@link PI_DESKTOP_GRILL_CHILD_ENV} last so callers cannot disable grill RPC (even empty or missing base values).
  * `needsShell` controls current-folder search via `childProcessEnv`; grill RPC env is set for direct and shell launches alike.
  *
  * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}, {@link piDesktopGrillRpcEnabled}, and {@link piDesktopGrillRpc}.
