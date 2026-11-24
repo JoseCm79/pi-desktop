@@ -633,6 +633,8 @@ describe('Pi Desktop grill RPC env', () => {
     assert.deepEqual(contract, PI_DESKTOP_GRILL_CHILD_ENV)
     assert.equal(piDesktopGrillRpc(piDesktopGrillChildEnv()), true)
     assert.equal(piDesktopGrillRpcEnabled(piDesktopGrillChildEnv()), true)
+    assert.equal(piDesktopGrillRpcEnabled(PI_DESKTOP_GRILL_CHILD_ENV), true)
+    assert.equal(matchesPiDesktopGrillChildFlag(PI_DESKTOP_GRILL_CHILD_FLAG), true)
   })
 
   test('piDesktopGrillChildEnv returns a mutable copy', () => {
@@ -726,6 +728,7 @@ describe('Pi Desktop grill RPC env', () => {
       { [PI_DESKTOP_GRILL_ENV]: '-1' },
       { [PI_DESKTOP_GRILL_ENV]: 'true' },
       { [PI_DESKTOP_GRILL_ENV]: 'false' },
+      { [PI_DESKTOP_GRILL_ENV]: 'null' },
       { [PI_DESKTOP_GRILL_ENV]: 'yes' },
       { [PI_DESKTOP_GRILL_ENV]: 'on' },
       { [PI_DESKTOP_GRILL_ENV]: 'off' },
