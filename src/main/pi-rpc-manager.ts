@@ -642,7 +642,7 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
 
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
- * {@link piDesktopGrillChildEnv} last so callers cannot disable grill RPC.
+ * {@link PI_DESKTOP_GRILL_CHILD_FLAG} last so callers cannot disable grill RPC.
  * `needsShell` controls current-folder search via `childProcessEnv`.
  *
  * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}.
@@ -651,7 +651,7 @@ export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = pro
   return childProcessEnv(needsShell, {
     ...loadPiDotenv(),
     ...base,
-    ...piDesktopGrillChildEnv(),
+    ...PI_DESKTOP_GRILL_CHILD_FLAG,
   })
 }
 

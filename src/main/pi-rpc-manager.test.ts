@@ -640,6 +640,9 @@ describe('Pi Desktop grill RPC env', () => {
     }
     assert.equal(env.OTHER, 'x')
     assert.deepEqual(piDesktopGrillChildEnv(), PI_DESKTOP_GRILL_CHILD_FLAG)
+    for (const [key, value] of Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG)) {
+      assert.equal(buildPiRunEnv(false, { [key]: 'wrong' })[key], value)
+    }
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { PATH: 'x' })), true)
     assert.equal(
       matchesPiDesktopGrillChildFlag({ ...buildPiRunEnv(false, { PATH: 'x' }), UNRELATED: 'n' }),
