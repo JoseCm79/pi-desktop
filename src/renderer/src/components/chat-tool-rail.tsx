@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { useAppStore } from '../store'
+import { isHomeWorkspace, useHomePath } from '../utils/home-workspace'
 import { activeShortcuts } from '../utils/app-shortcuts'
 import { formatShortcut } from '../../../shared/keyboard-shortcuts'
 import { useTranslation } from 'react-i18next'
@@ -13,7 +15,14 @@ export function ChatToolRail(): React.JSX.Element {
   const sidePanel = useAppStore((state) => state.chatSidePanel)
   const diffShortcut = useAppStore((state) => activeShortcuts(state).diff)
   const setSidePanel = useAppStore((state) => state.setChatSidePanel)
+  const activeWorkspace = useAppStore((state) => state.activeWorkspace)
+  const homePath = useHomePath()
+  const homeTreeOff = isHomeWorkspace(activeWorkspace, homePath)
   const runningSubagents = useAppStore((state) => countRunningSubagentTasks(state.subagentTasks))
+
+  useEffect(() => {
+    if (homeTreeOff && sidePanel === 'files') void setSidePanel(null)
+  }, [homeTreeOff, sidePanel, setSidePanel])
 
   return (
     <nav className="flex w-10 shrink-0 flex-col items-center gap-1 border-l border-border bg-app py-2">
@@ -26,8 +35,12 @@ export function ChatToolRail(): React.JSX.Element {
       <RailButton
         icon={<FolderTree size={16} />}
         active={sidePanel === 'files'}
-        onClick={() => void setSidePanel(sidePanel === 'files' ? null : 'files')}
-        title={t('chat.toolbar.fileTree')}
+        disabled={homeTreeOff}
+        onClick={() => {
+          if (homeTreeOff) return
+          void setSidePanel(sidePanel === 'files' ? null : 'files')
+        }}
+        title={homeTreeOff ? t('chat.toolbar.fileTreeHome') : t('chat.toolbar.fileTree')}
       />
       <RailButton
         icon={<GitCompare size={16} />}
@@ -58,6 +71,7 @@ export function ChatToolRail(): React.JSX.Element {
 function RailButton({
   icon,
   active,
+  disabled,
   onClick,
   title,
   badge,
@@ -65,6 +79,7 @@ function RailButton({
 }: {
   icon: React.ReactNode
   active: boolean
+  disabled?: boolean
   onClick: () => void
   title: string
   badge?: number
@@ -76,13 +91,16 @@ function RailButton({
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
       aria-pressed={active}
       aria-label={showBadge && badgeLabel ? badgeLabel : title}
       className={clsx(
         'relative flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+        disabled && 'cursor-not-allowed opacity-40',
         active
           ? 'bg-card text-primary before:absolute before:-right-1 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-accent'
-          : 'text-dim hover:bg-highlight hover:text-secondary'
+          : 'text-dim hover:bg-highlight hover:text-secondary',
+        disabled && 'hover:bg-transparent hover:text-dim'
       )}
       title={title}
     >

@@ -45,7 +45,7 @@ export function WorkspaceTabs(): React.JSX.Element {
   const newSessionShortcut = useAppStore((state) => activeShortcuts(state).newSession)
   const setCurrentView = useAppStore((state) => state.setCurrentView)
 
-  const toolView = ['settings', 'packages', 'notes', 'skills', 'diagnostics'] as const
+  const toolView = ['settings', 'packages', 'notes', 'skills', 'diagnostics', 'orchestrator'] as const
   const toolsActive =
     toolView.includes(currentView as (typeof toolView)[number]) || globalWorkflowOpen
 

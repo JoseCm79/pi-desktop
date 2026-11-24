@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'chokidar'
-import { readdir, stat, readFile, writeFile, realpath } from 'fs/promises'
+import { cp, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from 'fs/promises'
 import type { Dirent } from 'fs'
 import { join, extname, basename, resolve, relative, isAbsolute, sep, dirname } from 'path'
 import { execFile } from 'child_process'
@@ -127,6 +127,7 @@ const IGNORED_DIRS = new Set([
   'node_modules', '.git', '.next', 'dist', 'build', 'out',
   '.cache', '__pycache__', '.venv', 'venv', '.tox',
   'target', 'coverage', '.nyc_output',
+  '.dart_tool',
 ])
 
 /**
@@ -199,7 +200,7 @@ const watchErrorLogged = new Set<string>()
 // watcher never recurses into deep subtrees the UI doesn't render — important
 // because the default workspace is the user's home directory. Burst writes
 // (e.g. an agent editing several files) are coalesced into one refresh.
-const WATCH_DEPTH = 4
+const WATCH_DEPTH = 8
 const WATCH_DEBOUNCE_MS = 250
 
 export type FileChangeCallback = (event: FileChangeEvent) => void
@@ -209,7 +210,7 @@ const TEXT_EXTENSIONS = new Set([
   '.html', '.css', '.scss', '.less', '.yaml', '.yml', '.toml',
   '.xml', '.svg', '.py', '.rb', '.go', '.rs', '.java', '.c',
   '.cpp', '.h', '.hpp', '.cs', '.swift', '.kt', '.sh', '.bash',
-  '.zsh', '.fish', '.env', '.gitignore', '.dockerignore',
+  '.zsh', '.fish', '.dart', '.env', '.gitignore', '.dockerignore',
   '.prettierrc', '.eslintrc', 'Makefile', 'Dockerfile',
 ])
 
@@ -282,7 +283,7 @@ export class FileService {
   /**
    * Build a file tree for the workspace.
    */
-  async getFileTree(maxDepth = 4): Promise<FileTreeNode> {
+  async getFileTree(maxDepth = 8): Promise<FileTreeNode> {
     return this.buildTree(this.workspacePath, '', 0, maxDepth)
   }
 
@@ -555,6 +556,46 @@ export class FileService {
   async readFileContent(filePath: string): Promise<string> {
     const resolvedFile = await this.resolveInsideWorkspace(filePath, 'read')
     return readFile(resolvedFile, 'utf-8')
+  }
+
+  async createDirectory(dirPath: string): Promise<void> {
+    const resolved = await this.resolveInsideWorkspace(dirPath, 'write')
+    await mkdir(resolved, { recursive: true })
+  }
+
+  async removeEntry(targetPath: string): Promise<void> {
+    const resolved = await this.resolveInsideWorkspace(targetPath, 'write')
+    await this.assertNotWorkspaceRoot(resolved)
+    await rm(resolved, { recursive: true, force: false })
+  }
+
+  async moveEntry(fromPath: string, toPath: string): Promise<void> {
+    const source = await this.resolveInsideWorkspace(fromPath, 'write')
+    const dest = await this.resolveInsideWorkspace(toPath, 'write')
+    await this.assertNotWorkspaceRoot(source)
+    this.assertNotInside(source, dest)
+    await mkdir(dirname(dest), { recursive: true })
+    await rename(source, dest)
+  }
+
+  async copyEntry(fromPath: string, toPath: string): Promise<void> {
+    const source = await this.resolveInsideWorkspace(fromPath, 'read')
+    const dest = await this.resolveInsideWorkspace(toPath, 'write')
+    this.assertNotInside(source, dest)
+    await mkdir(dirname(dest), { recursive: true })
+    await cp(source, dest, { recursive: true, force: false, errorOnExist: true })
+  }
+
+  private async assertNotWorkspaceRoot(resolved: string): Promise<void> {
+    const root = await realpath(this.workspacePath)
+    if (resolve(resolved) === root) throw new Error(t('files.tree.cannotChangeRoot'))
+  }
+
+  private assertNotInside(source: string, dest: string): void {
+    const rel = relative(source, dest)
+    if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+      throw new Error(t('files.tree.cannotMoveIntoItself'))
+    }
   }
 
   async writeFileContent(filePath: string, content: string): Promise<void> {

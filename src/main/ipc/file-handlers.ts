@@ -60,6 +60,42 @@ export function registerFileHandlers(ctx: IpcContext): void {
     return { ok: true }
   })
 
+  ipcMain.handle(IPC_CHANNELS.FILE_MKDIR, async (event, dirPath: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(dirPath)) throw new Error('dirPath must be a string')
+    const fs = workspaceManager.getActiveFileService()
+    if (!fs) throw new Error(t('errors.workspace.noneActive'))
+    await fs.createDirectory(dirPath)
+    return { ok: true }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.FILE_REMOVE, async (event, targetPath: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(targetPath)) throw new Error('path must be a string')
+    const fs = workspaceManager.getActiveFileService()
+    if (!fs) throw new Error(t('errors.workspace.noneActive'))
+    await fs.removeEntry(targetPath)
+    return { ok: true }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.FILE_MOVE, async (event, fromPath: unknown, toPath: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(fromPath) || !isString(toPath)) throw new Error('paths must be strings')
+    const fs = workspaceManager.getActiveFileService()
+    if (!fs) throw new Error(t('errors.workspace.noneActive'))
+    await fs.moveEntry(fromPath, toPath)
+    return { ok: true }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.FILE_COPY, async (event, fromPath: unknown, toPath: unknown) => {
+    assertTrustedSender(event)
+    if (!isString(fromPath) || !isString(toPath)) throw new Error('paths must be strings')
+    const fs = workspaceManager.getActiveFileService()
+    if (!fs) throw new Error(t('errors.workspace.noneActive'))
+    await fs.copyEntry(fromPath, toPath)
+    return { ok: true }
+  })
+
   ipcMain.handle(IPC_CHANNELS.FILE_DIFF, async (_event, filePath?: unknown) => {
     const fs = workspaceManager.getActiveFileService()
     if (!fs) throw new Error(t('errors.workspace.noneActive'))

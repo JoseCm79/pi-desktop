@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { useChatVisible } from '../hooks'
+import { isHomeWorkspace, useHomePath } from '../utils/home-workspace'
+import { baseName, isInside, isSafeEntryName, joinRel, parentDir, rangeBetween, selectionRoots, uniqueCopyName } from '../utils/tree-selection'
+import { useContextMenu } from './context-menu'
 import { createDebouncedBuffer } from '../utils/debounced-buffer'
 import { createStaleGuard } from '../utils/stale-guard'
 import { toPreviewLoadError, type PreviewLoadError } from '../utils/preview-load-error'
@@ -21,6 +24,12 @@ import {
   ChevronDown,
   X,
   FileText,
+  FilePlus,
+  FolderPlus,
+  Pencil,
+  Copy,
+  ClipboardPaste,
+  Trash2,
   GitBranch,
   Loader2,
   Save,
@@ -46,15 +55,65 @@ const Webview = 'webview' as unknown as React.FC<
 // be slow; focus also triggers an immediate refresh.
 const SAFETY_POLL_MS = 15000
 
+function norm(path: string): string {
+  return path.replace(/\\/g, '/')
+}
+
+function findNode(nodes: FileTreeNode[] | undefined, relativePath: string): FileTreeNode | null {
+  const target = norm(relativePath)
+  for (const node of nodes ?? []) {
+    const path = norm(node.relativePath)
+    if (path === target) return node
+    if (node.type === 'directory' && target.startsWith(`${path}/`)) {
+      const found = findNode(node.children, target)
+      if (found) return found
+    }
+  }
+  return null
+}
+
+function namesIn(nodes: FileTreeNode[] | undefined, dir: string): string[] {
+  if (!dir) return (nodes ?? []).map((node) => node.name)
+  return findNode(nodes, dir)?.children?.map((node) => node.name) ?? []
+}
+
+function visiblePaths(nodes: FileTreeNode[] | undefined, expanded: ReadonlySet<string>): string[] {
+  const out: string[] = []
+  for (const node of nodes ?? []) {
+    const path = norm(node.relativePath)
+    out.push(path)
+    if (node.type === 'directory' && expanded.has(path)) out.push(...visiblePaths(node.children, expanded))
+  }
+  return out
+}
+
+function destinationDir(paths: readonly string[], nodes: FileTreeNode[] | undefined): string {
+  const roots = selectionRoots(paths)
+  if (roots.length !== 1) return roots[0] ? parentDir(roots[0]) : ''
+  return findNode(nodes, roots[0])?.type === 'directory' ? roots[0] : parentDir(roots[0])
+}
+
+function alertError(error: unknown): void {
+  window.alert(error instanceof Error ? error.message : String(error))
+}
+
 export function FileTree(): React.JSX.Element {
   const { t } = useTranslation()
   const [tree, setTree] = useState<FileTreeNode | null>(null)
   const [gitStatus, setGitStatus] = useState<Record<string, GitFileStatus>>({})
   const [gitBranch, setGitBranch] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const anchor = useRef<string | null>(null)
+  const clipboard = useRef<string[] | null>(null)
+  const dragging = useRef<string[]>([])
+  const { show: showContextMenu, ContextMenuComponent } = useContextMenu()
   const [pathExists, setPathExists] = useState(true)
   const activeWorkspace = useAppStore((state) => state.activeWorkspace)
+  const homePath = useHomePath()
+  const homeTreeOff = isHomeWorkspace(activeWorkspace, homePath)
   // Path included: "Change folder…" repoints a workspace without changing its
   // id, and the tree must reload for that too.
   const workspaceKey = activeWorkspace ? `${activeWorkspace.id}:${activeWorkspace.path}` : null
@@ -67,7 +126,7 @@ export function FileTree(): React.JSX.Element {
     if (showLoading) setLoading(true)
     try {
       const [treeData, status, branch] = await Promise.all([
-        window.piDesktop.files.getTree(4),
+        window.piDesktop.files.getTree(8),
         // A git failure must not take the whole tree down with it — the tree
         // is still useful without status badges.
         window.piDesktop.files.getGitStatus().catch(() => ({})),
@@ -104,7 +163,16 @@ export function FileTree(): React.JSX.Element {
   // switch, and the 15s safety poll is far too slow to be the primary refresh.
   useEffect(() => {
     // The highlight belongs to the previous workspace's tree.
-    setSelectedFile(null)
+    setSelected(new Set())
+    anchor.current = null
+    clipboard.current = null
+    // Wait until the home path is known, then refuse to walk the profile folder.
+    if (homePath === null) return
+    if (homeTreeOff) {
+      setTree(null)
+      setLoading(false)
+      return
+    }
     void loadTree(true)
 
     // Primary path: refresh the instant the main process reports a disk change
@@ -129,7 +197,7 @@ export function FileTree(): React.JSX.Element {
       window.clearInterval(interval)
       window.removeEventListener('focus', handleFocus)
     }
-  }, [loadTree, workspaceKey])
+  }, [loadTree, workspaceKey, homePath, homeTreeOff])
 
   // The disk watcher only runs while this panel is visible (see ChatPanel's
   // watch-demand effect): navigating away stops it, so coming back can land
@@ -141,23 +209,274 @@ export function FileTree(): React.JSX.Element {
   const chatVisible = useChatVisible()
   const wasChatVisible = useRef(chatVisible)
   useEffect(() => {
-    if (chatVisible && !wasChatVisible.current) void loadTree(false)
+    if (!homeTreeOff && chatVisible && !wasChatVisible.current) void loadTree(false)
     wasChatVisible.current = chatVisible
-  }, [chatVisible, loadTree])
+  }, [chatVisible, loadTree, homeTreeOff])
 
-  const handleFileClick = useCallback(async (path: string, relativePath: string) => {
+  const openFile = useCallback(async (node: FileTreeNode) => {
     // Open the preview first (images route to the image viewer); a dirty
     // editor may decline the change, and the highlight must only follow what
     // is actually on screen.
-    const name = relativePath.split(/[\\/]/).pop() ?? relativePath
+    const name = baseName(node.relativePath)
     const ok = await useAppStore.getState().setPreviewTarget({
       kind: isImagePath(name) ? 'image' : 'code',
       name,
-      path,
-      relativePath,
+      path: node.path,
+      relativePath: node.relativePath,
     })
-    if (ok) setSelectedFile(relativePath)
+    if (ok) {
+      const path = norm(node.relativePath)
+      setSelected(new Set([path]))
+      anchor.current = path
+    }
   }, [])
+
+  const followPreview = useCallback((from: string, to: string | null) => {
+    const current = useAppStore.getState().previewTarget
+    const rel = current?.relativePath
+    if (!rel || !isInside(from, norm(rel))) return
+    if (!to || !activeWorkspace) {
+      void useAppStore.getState().setPreviewTarget(null)
+      return
+    }
+    const nextRel = `${norm(to)}${norm(rel).slice(norm(from).length)}`
+    const sep = activeWorkspace.path.includes('\\') ? '\\' : '/'
+    const path = `${activeWorkspace.path.replace(/[\\/]+$/, '')}${sep}${nextRel.split('/').join(sep)}`
+    void useAppStore.getState().setPreviewTarget({
+      kind: current.kind,
+      name: baseName(nextRel),
+      relativePath: nextRel,
+      path,
+    })
+  }, [activeWorkspace])
+
+  const createEntry = useCallback(async (kind: 'file' | 'folder'): Promise<void> => {
+    const raw = window.prompt(t(kind === 'file' ? 'files.tree.newFilePrompt' : 'files.tree.newFolderPrompt'))
+    const name = raw?.trim().replace(/^[\\/]+|[\\/]+$/g, '') ?? ''
+    if (!name || name.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) {
+      if (raw !== null) window.alert(t('files.tree.invalidName'))
+      return
+    }
+    try {
+      if (kind === 'folder') await window.piDesktop.files.mkdir(name)
+      else {
+        const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'))
+        if (slash > 0) await window.piDesktop.files.mkdir(name.slice(0, slash))
+        await window.piDesktop.files.write(name, '')
+      }
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+    }
+  }, [loadTree, t])
+
+  const createIn = useCallback(async (dir: string, kind: 'file' | 'folder') => {
+    const raw = window.prompt(t('files.tree.namePrompt'))
+    if (raw === null) return
+    const name = raw.trim()
+    if (!isSafeEntryName(name)) {
+      window.alert(t('files.tree.invalidName'))
+      return
+    }
+    const rel = joinRel(dir, name)
+    try {
+      if (kind === 'folder') await window.piDesktop.files.mkdir(rel)
+      else await window.piDesktop.files.write(rel, '')
+      if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
+      setSelected(new Set([rel]))
+      anchor.current = rel
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+    }
+  }, [loadTree, t])
+
+  const renamePath = useCallback(async (relativePath: string) => {
+    const current = baseName(relativePath)
+    const raw = window.prompt(t('files.tree.renamePrompt'), current)
+    if (raw === null) return
+    const name = raw.trim()
+    if (!isSafeEntryName(name)) {
+      window.alert(t('files.tree.invalidName'))
+      return
+    }
+    if (name === current) return
+    const dest = joinRel(parentDir(relativePath), name)
+    try {
+      await window.piDesktop.files.move(relativePath, dest)
+      followPreview(norm(relativePath), dest)
+      setSelected(new Set([dest]))
+      anchor.current = dest
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+    }
+  }, [followPreview, loadTree, t])
+
+  const deletePaths = useCallback(async (paths: readonly string[]) => {
+    const roots = selectionRoots(paths)
+    if (roots.length === 0) return
+    const ok = window.confirm(t('files.tree.deleteConfirm', { count: roots.length }))
+    if (!ok) return
+    try {
+      for (const path of roots) await window.piDesktop.files.remove(path)
+      for (const path of roots) followPreview(path, null)
+      setSelected(new Set())
+      anchor.current = null
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+      await loadTree(false)
+    }
+  }, [followPreview, loadTree, t])
+
+  const pasteInto = useCallback(async (dir: string) => {
+    const items = clipboard.current
+    if (!items?.length) return
+    const taken = namesIn(tree?.children, dir)
+    try {
+      for (const src of selectionRoots(items)) {
+        const directory = findNode(tree?.children, src)?.type === 'directory'
+        if (directory && isInside(src, dir)) throw new Error(t('files.tree.cannotMoveIntoItself'))
+        const name = uniqueCopyName(baseName(src), taken, directory)
+        taken.push(name)
+        await window.piDesktop.files.copy(src, joinRel(dir, name))
+      }
+      if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+      await loadTree(false)
+    }
+  }, [loadTree, t, tree])
+
+  const moveInto = useCallback(async (sources: readonly string[], dir: string) => {
+    const roots = selectionRoots(sources)
+    if (roots.some((src) => isInside(src, dir) && norm(src) !== norm(dir))) {
+      window.alert(t('files.tree.cannotMoveIntoItself'))
+      return
+    }
+    const moving = roots.filter((src) => parentDir(src) !== dir && norm(src) !== dir)
+    if (moving.length === 0) return
+    try {
+      const next: string[] = []
+      for (const src of moving) {
+        const dest = joinRel(dir, baseName(src))
+        await window.piDesktop.files.move(src, dest)
+        followPreview(src, dest)
+        next.push(dest)
+      }
+      setSelected(new Set(next))
+      anchor.current = next[0] ?? null
+      if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
+      await loadTree(false)
+    } catch (error) {
+      alertError(error)
+      await loadTree(false)
+    }
+  }, [followPreview, loadTree, t])
+
+  const onSelect = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
+    const path = norm(node.relativePath)
+    if (event.shiftKey && anchor.current) {
+      setSelected(new Set(rangeBetween(visiblePaths(tree?.children, expanded), anchor.current, path)))
+      return
+    }
+    if (event.ctrlKey || event.metaKey) {
+      setSelected((prev) => {
+        const next = new Set(prev)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+      })
+      anchor.current = path
+      return
+    }
+    if (node.type === 'directory') {
+      setSelected(new Set([path]))
+      anchor.current = path
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        if (next.has(path)) next.delete(path)
+        else next.add(path)
+        return next
+      })
+      return
+    }
+    void openFile(node)
+  }, [expanded, openFile, tree])
+
+  const menuFor = useCallback((paths: string[], dir: string) => {
+    const one = paths.length === 1
+    return [
+      { id: 'new-file', label: t('files.tree.newFile'), icon: <FilePlus size={14} />, action: () => void createIn(dir, 'file') },
+      { id: 'new-folder', label: t('files.tree.newFolder'), icon: <FolderPlus size={14} />, action: () => void createIn(dir, 'folder') },
+      { id: 'divider-create', label: '', divider: true, action: () => {} },
+      { id: 'rename', label: t('files.tree.rename'), icon: <Pencil size={14} />, shortcut: 'F2', disabled: !one, action: () => void renamePath(paths[0] ?? '') },
+      { id: 'copy', label: t('files.tree.copy'), icon: <Copy size={14} />, shortcut: 'Ctrl+C', disabled: paths.length === 0, action: () => { clipboard.current = selectionRoots(paths) } },
+      { id: 'paste', label: t('files.tree.paste'), icon: <ClipboardPaste size={14} />, shortcut: 'Ctrl+V', disabled: !clipboard.current?.length, action: () => void pasteInto(dir) },
+      { id: 'divider-edit', label: '', divider: true, action: () => {} },
+      { id: 'delete', label: t('files.tree.delete'), icon: <Trash2 size={14} />, shortcut: 'Del', disabled: paths.length === 0, action: () => void deletePaths(paths) },
+    ]
+  }, [createIn, deletePaths, pasteInto, renamePath, t])
+
+  const onNodeMenu = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
+    const path = norm(node.relativePath)
+    const paths = selected.has(path) ? [...selected] : [path]
+    if (!selected.has(path)) {
+      setSelected(new Set(paths))
+      anchor.current = path
+    }
+    const dir = node.type === 'directory' ? path : parentDir(path)
+    showContextMenu(event, menuFor(paths, dir))
+  }, [menuFor, selected, showContextMenu])
+
+  const onDragStart = useCallback((node: FileTreeNode, event: React.DragEvent) => {
+    const path = norm(node.relativePath)
+    const paths = selected.has(path) ? [...selected] : [path]
+    if (!selected.has(path)) {
+      setSelected(new Set([path]))
+      anchor.current = path
+    }
+    dragging.current = selectionRoots(paths)
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', dragging.current.join('\n'))
+  }, [selected])
+
+  const onTreeKeyDown = useCallback((event: React.KeyboardEvent) => {
+    if (isImeComposing(event)) return
+    const target = event.target
+    if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return
+    if (event.key === 'F2' && selected.size === 1) {
+      event.preventDefault()
+      void renamePath([...selected][0])
+      return
+    }
+    if (event.key === 'Delete' && selected.size > 0) {
+      event.preventDefault()
+      void deletePaths([...selected])
+      return
+    }
+    const key = event.key.toLowerCase()
+    if ((event.ctrlKey || event.metaKey) && key === 'c' && selected.size > 0) {
+      event.preventDefault()
+      clipboard.current = selectionRoots([...selected])
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && key === 'v') {
+      event.preventDefault()
+      void pasteInto(destinationDir([...selected], tree?.children))
+    }
+  }, [deletePaths, pasteInto, renamePath, selected, tree])
+
+  if (homeTreeOff) {
+    return (
+      <div className="flex flex-col items-center justify-center px-4 py-8 text-center text-dim">
+        <FolderOpen size={24} className="mb-2 text-faint" />
+        <p className="text-xs">{t('files.tree.homeUnavailable')}</p>
+      </div>
+    )
+  }
 
   if (loading) {
     return (
@@ -196,26 +515,70 @@ export function FileTree(): React.JSX.Element {
   return (
     <div className="flex flex-col h-full">
       {/* Branch indicator */}
-      {gitBranch && (
-        <div className="flex h-8 shrink-0 items-center gap-1.5 px-3 text-xs text-dim border-b border-border">
-          <GitBranch size={12} />
-          <span>{gitBranch}</span>
-        </div>
-      )}
+      <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-border px-3 text-xs text-dim">
+        {gitBranch && (
+          <>
+            <GitBranch size={12} />
+            <span className="min-w-0 flex-1 truncate">{gitBranch}</span>
+          </>
+        )}
+        {!gitBranch && <span className="flex-1" />}
+        <button type="button" className="rounded p-1 hover:bg-surface-hover hover:text-secondary" title={t('files.tree.newFile')} aria-label={t('files.tree.newFile')} onClick={() => void createEntry('file')}>
+          <FilePlus size={12} />
+        </button>
+        <button type="button" className="rounded p-1 hover:bg-surface-hover hover:text-secondary" title={t('files.tree.newFolder')} aria-label={t('files.tree.newFolder')} onClick={() => void createEntry('folder')}>
+          <FolderPlus size={12} />
+        </button>
+      </div>
 
       {/* Tree */}
-      <div className="flex-1 overflow-y-auto py-1">
+      <div
+        className={clsx('flex-1 overflow-y-auto py-1 outline-none', dropTarget === '' && 'bg-accent-bg/20')}
+        tabIndex={0}
+        onKeyDown={onTreeKeyDown}
+        onMouseDown={(event) => {
+          if (event.button === 0 && event.target === event.currentTarget) {
+            setSelected(new Set())
+            anchor.current = null
+          }
+        }}
+        onContextMenu={(event) => {
+          if (event.target !== event.currentTarget) return
+          showContextMenu(event, menuFor([], ''))
+        }}
+        onDragOver={(event) => {
+          if (dragging.current.length === 0) return
+          event.preventDefault()
+          setDropTarget('')
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDropTarget(null)
+          void moveInto(dragging.current, '')
+        }}
+      >
         {tree.children?.map((child) => (
           <TreeNodeComponent
             key={child.relativePath}
             node={child}
             gitStatus={gitStatus}
-            selectedFile={selectedFile}
-            onFileClick={handleFileClick}
             depth={0}
+            selected={selected}
+            expanded={expanded}
+            dropTarget={dropTarget}
+            onSelect={onSelect}
+            onContextMenu={onNodeMenu}
+            onDragStart={onDragStart}
+            onDragOverPath={setDropTarget}
+            onDropOn={(dir) => {
+              setDropTarget(null)
+              void moveInto(dragging.current, dir)
+            }}
+            onDragEnd={() => setDropTarget(null)}
           />
         ))}
       </div>
+      {ContextMenuComponent}
     </div>
   )
 }
@@ -223,65 +586,97 @@ export function FileTree(): React.JSX.Element {
 function TreeNodeComponent({
   node,
   gitStatus,
-  selectedFile,
-  onFileClick,
   depth,
+  selected,
+  expanded,
+  dropTarget,
+  onSelect,
+  onContextMenu,
+  onDragStart,
+  onDragOverPath,
+  onDropOn,
+  onDragEnd,
 }: {
   node: FileTreeNode
   gitStatus: Record<string, GitFileStatus>
-  selectedFile: string | null
-  onFileClick: (path: string, relativePath: string) => Promise<void>
   depth: number
+  selected: ReadonlySet<string>
+  expanded: ReadonlySet<string>
+  dropTarget: string | null
+  onSelect: (node: FileTreeNode, event: React.MouseEvent) => void
+  onContextMenu: (node: FileTreeNode, event: React.MouseEvent) => void
+  onDragStart: (node: FileTreeNode, event: React.DragEvent) => void
+  onDragOverPath: (dir: string) => void
+  onDropOn: (dir: string) => void
+  onDragEnd: () => void
 }): React.JSX.Element {
-  const [expanded, setExpanded] = useState(depth < 1)
+  const path = norm(node.relativePath)
+  const isDir = node.type === 'directory'
+  const isOpen = expanded.has(path)
+  const isSelected = selected.has(path)
+  const dir = isDir ? path : parentDir(path)
   const status = gitStatus[node.relativePath]
-  const isSelected = selectedFile === node.relativePath
-
-  if (node.type === 'directory') {
-    return (
-      <div>
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="flex w-full items-center gap-1 py-0.5 px-2 text-sm text-muted hover:bg-surface-hover/50 hover:text-secondary transition-colors"
-          style={{ paddingLeft: `${depth * 12 + 8}px` }}
-        >
-          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          {expanded ? (
-            <FolderOpen size={12} className="text-accent-fg shrink-0" />
-          ) : (
-            <FolderClosed size={12} className="text-dim shrink-0" />
-          )}
-          <span className="truncate">{node.name}</span>
-        </button>
-        {expanded && node.children?.map((child) => (
-          <TreeNodeComponent
-            key={child.relativePath}
-            node={child}
-            gitStatus={gitStatus}
-            selectedFile={selectedFile}
-            onFileClick={onFileClick}
-            depth={depth + 1}
-          />
-        ))}
-      </div>
-    )
-  }
-
-  return (
+  const row = (
     <button
-      onClick={() => void onFileClick(node.path, node.relativePath)}
+      type="button"
+      draggable
+      onClick={(event) => onSelect(node, event)}
+      onContextMenu={(event) => onContextMenu(node, event)}
+      onDragStart={(event) => onDragStart(node, event)}
+      onDragEnd={onDragEnd}
+      onDragOver={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        event.dataTransfer.dropEffect = 'move'
+        onDragOverPath(dir)
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onDropOn(dir)
+      }}
       className={clsx(
-        'flex w-full items-center gap-1.5 py-0.5 px-2 text-sm transition-colors',
+        'flex w-full select-none items-center gap-1 py-0.5 px-2 text-sm transition-colors',
         isSelected
           ? 'bg-accent-bg text-accent-fg'
-          : 'text-muted hover:bg-surface-hover/50 hover:text-secondary'
+          : 'text-muted hover:bg-surface-hover/50 hover:text-secondary',
+        isDir && dropTarget === path && 'ring-1 ring-inset ring-accent-fg',
       )}
-      style={{ paddingLeft: `${depth * 12 + 20}px` }}
+      style={{ paddingLeft: `${depth * 12 + (isDir ? 8 : 20)}px` }}
     >
-      <File size={12} className="shrink-0 text-dim" />
+      {isDir ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}
+      {isDir ? (
+        isOpen ? <FolderOpen size={12} className="shrink-0 text-accent-fg" /> : <FolderClosed size={12} className="shrink-0 text-dim" />
+      ) : (
+        <File size={12} className="shrink-0 text-dim" />
+      )}
       <span className="truncate">{node.name}</span>
-      {status && <GitStatusBadge status={status} />}
+      {!isDir && status && <GitStatusBadge status={status} />}
     </button>
+  )
+
+  if (!isDir) return row
+  return (
+    <div>
+      {row}
+      {isOpen && node.children?.map((child) => (
+        <TreeNodeComponent
+          key={child.relativePath}
+          node={child}
+          gitStatus={gitStatus}
+          depth={depth + 1}
+          selected={selected}
+          expanded={expanded}
+          dropTarget={dropTarget}
+          onSelect={onSelect}
+          onContextMenu={onContextMenu}
+          onDragStart={onDragStart}
+          onDragOverPath={onDragOverPath}
+          onDropOn={onDropOn}
+          onDragEnd={onDragEnd}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -475,6 +870,11 @@ export function FileSearch({ isOpen, onClose }: FileSearchProps): React.JSX.Elem
 // switches flush or discard the buffer instead of racing this timer.
 const EDITOR_INPUT_DEBOUNCE_MS = 150
 
+/** CodeMirror stores LF. A Windows file read as CRLF must not look edited. */
+function editorText(value: string): string {
+  return value.replace(/\r\n/g, '\n')
+}
+
 type FilePreviewError = PreviewLoadError<'readFailed' | 'saveFailed'>
 
 export function FilePreview(): React.JSX.Element | null {
@@ -494,7 +894,7 @@ export function FilePreview(): React.JSX.Element | null {
   const [workspaceTrusted, setWorkspaceTrusted] = useState<boolean | null>(null)
   const editBuffer = useMemo(() => createDebouncedBuffer(EDITOR_INPUT_DEBOUNCE_MS, setContent), [])
   const setEditorDirty = useAppStore((state) => state.setEditorDirty)
-  const isDirty = content !== null && savedContent !== null && content !== savedContent
+  const isDirty = content !== null && savedContent !== null && editorText(content) !== editorText(savedContent)
 
   const displayPath = file?.relativePath ?? file?.name ?? ''
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(displayPath)
@@ -590,7 +990,7 @@ export function FilePreview(): React.JSX.Element | null {
       editBuffer.push(value)
       // The store flag must not lag the debounce window: a file switch inside
       // it would otherwise discard these keystrokes without asking.
-      setEditorDirty(savedContent !== null && value !== savedContent)
+      setEditorDirty(savedContent !== null && editorText(value) !== editorText(savedContent))
     },
     [editBuffer, savedContent, setEditorDirty]
   )

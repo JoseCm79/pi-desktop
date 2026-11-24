@@ -53,6 +53,25 @@ test('writeFileContent writes inside the workspace but refuses traversal', async
   await assert.rejects(() => service.writeFileContent('../escape.txt', 'x'), /outside the active workspace/)
 })
 
+test('copy, move, and remove stay inside the workspace', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-fs-edit-'))
+  const service = new FileService(dir)
+  await service.createDirectory('dir')
+  await service.writeFileContent('dir/a.txt', 'a')
+  await service.copyEntry('dir', 'dir2')
+  assert.equal(await service.readFileContent('dir2/a.txt'), 'a')
+  await service.copyEntry('dir/a.txt', 'dir/b.txt')
+  await service.moveEntry('dir/b.txt', 'c.txt')
+  assert.equal(await service.readFileContent('c.txt'), 'a')
+  await assert.rejects(() => service.readFileContent('dir/b.txt'))
+  await assert.rejects(() => service.moveEntry('dir', 'dir/nested'), /itself/i)
+  await assert.rejects(() => service.copyEntry('dir/a.txt', '../a.txt'), /outside the active workspace/)
+  await assert.rejects(() => service.removeEntry('..'), /outside the active workspace/)
+  await service.removeEntry('dir')
+  await assert.rejects(() => service.readFileContent('dir/a.txt'))
+  assert.equal(await service.readFileContent('dir2/a.txt'), 'a')
+})
+
 const diff = buildNewFileDiff('TEST.md', '# Test\n\nHello\n')
 
 assert.equal(
@@ -155,6 +174,7 @@ test('watcher does not descend into symlinked directories', testWatcherDoesNotFo
 
 test('isIgnoredDirName ignores build artifacts but not project tooling folders', () => {
   assert.equal(isIgnoredDirName('node_modules'), true)
+  assert.equal(isIgnoredDirName('.dart_tool'), true)
   assert.equal(isIgnoredDirName('src'), false)
   assert.equal(isIgnoredDirName('.cargo'), false)
   assert.equal(isIgnoredDirName('.yarn'), false)

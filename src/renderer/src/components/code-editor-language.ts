@@ -12,6 +12,8 @@ import { rust } from '@codemirror/lang-rust'
 import { sql } from '@codemirror/lang-sql'
 import { xml } from '@codemirror/lang-xml'
 import { yaml } from '@codemirror/lang-yaml'
+import { StreamLanguage } from '@codemirror/language'
+import { dart } from '@codemirror/legacy-modes/mode/clike'
 import type { Extension } from '@codemirror/state'
 
 export function getCodeEditorLanguageName(filePath: string): string {
@@ -27,6 +29,7 @@ export function getCodeEditorLanguageName(filePath: string): string {
   if (ext === '.rs') return 'rust'
   if (ext === '.go') return 'go'
   if (ext === '.java') return 'java'
+  if (ext === '.dart') return 'dart'
   if (ext === '.php') return 'php'
   if (ext === '.xml' || ext === '.svg') return 'xml'
   if (ext === '.sql') return 'sql'
@@ -64,6 +67,8 @@ export function getCodeEditorLanguageExtensions(filePath: string): Extension[] {
       return [go()]
     case 'java':
       return [java()]
+    case 'dart':
+      return [StreamLanguage.define(dart)]
     case 'php':
       return [php()]
     case 'xml':

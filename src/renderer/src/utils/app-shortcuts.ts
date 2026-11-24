@@ -3,6 +3,7 @@ import {
   matchesShortcut, releasesShortcut, SHORTCUT_ACTIONS, shortcutProblem, type KeyboardShortcuts, type ShortcutAction,
 } from '../../../shared/keyboard-shortcuts'
 import type { AppSettings } from '../../../shared/ipc-contracts'
+import { pathsEqual } from '../../../shared/path-compare'
 import { useAppStore } from '../store'
 import { requestCommitPushDialog } from './commit-push-shortcut'
 import { adjacentTabIndex, projectTabs, sessionTabs } from './tab-navigation'
@@ -41,6 +42,10 @@ export async function runAppShortcut(action: CommandShortcutAction): Promise<voi
         return
       }
       if (!state.activeWorkspace) return
+      if (action === 'files') {
+        const home = await window.piDesktop.system.getPath('home')
+        if (pathsEqual(state.activeWorkspace.path, home)) return
+      }
       const opened = await state.setChatSidePanel(action)
       if (opened && useAppStore.getState().activeWorkspace?.id === state.activeWorkspace.id) {
         useAppStore.getState().setWorkflowPanelOpen(false)
