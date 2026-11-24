@@ -611,8 +611,8 @@ describe('Pi Desktop grill RPC env', () => {
   })
 
   test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
-    assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
-    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(buildPiRunEnv(true, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
   })
 })
 

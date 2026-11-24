@@ -620,9 +620,9 @@ export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
 /**
- * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, and
- * {@link PI_DESKTOP_GRILL_ENV}. `needsShell` controls current-folder search via
- * `childProcessEnv`.
+ * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then sets
+ * {@link PI_DESKTOP_GRILL_ENV} last so callers cannot disable grill RPC.
+ * `needsShell` controls current-folder search via `childProcessEnv`.
  */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
