@@ -615,17 +615,15 @@ export function buildPiInvocation(
     : escapeCmdSpawn(cli.needsShell, cli.script, args)
 }
 
-/**
- * The environment of one Pi or OMP run: ~/.pi/.env under `base`, the app's
- * own environment by default. `needsShell` is the run's PiCli.needsShell: the
- * app's current-folder search switch reaches the run only when cmd.exe starts
- * it (see childProcessEnv).
- */
-/** Pi Desktop sets this on every coding-agent child so pi-grill can run headless in RPC mode. */
+/** Env var pi-grill reads for headless `/grill` in Pi Desktop RPC sessions. */
 export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
-/** Pi child env; sets {@link PI_DESKTOP_GRILL_ENV} so pi-grill allows `/grill` in RPC mode. */
+/**
+ * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, and
+ * {@link PI_DESKTOP_GRILL_ENV}. `needsShell` controls current-folder search via
+ * `childProcessEnv`.
+ */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
     ...loadPiDotenv(),
