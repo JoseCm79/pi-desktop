@@ -12,6 +12,7 @@ export function grillCommand(idea: string): string {
 /**
  * `cloop` only counts at the start of the text.
  * `cloop arregla el login` is an idea. `cloop` alone is empty. `luego cloop` is not a command.
+ * Callers send `grillCommand(idea)` on the current session and show `EMPTY_CLOOP_MESSAGE` without sending when the idea is missing.
  */
 export function parseCloopLead(text: string): CloopLead | null {
   const trimmed = text.trim()
