@@ -601,6 +601,7 @@ test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
   const env = buildPiRunEnv(false, { PATH: 'x' })
   assert.equal(env[PI_DESKTOP_GRILL_ENV], '1')
   assert.equal(env.PATH, 'x')
+  assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], '1')
 })
 
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
