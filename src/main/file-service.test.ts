@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mkdtemp, writeFile, mkdir, readFile, symlink } from 'fs/promises'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { execFileSync } from 'child_process'
 import { tmpdir } from 'os'
 import { once } from 'node:events'
@@ -70,6 +70,24 @@ test('copy, move, and remove stay inside the workspace', async () => {
   await service.removeEntry('dir')
   await assert.rejects(() => service.readFileContent('dir/a.txt'))
   assert.equal(await service.readFileContent('dir2/a.txt'), 'a')
+})
+
+test('trashEntry trashes only a resolved in-workspace path and leaves the file on disk', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-fs-trash-'))
+  await writeFile(join(dir, 'keep.txt'), 'still here')
+  const service = new FileService(dir)
+  const trashed: string[] = []
+  const trash = async (absolutePath: string): Promise<void> => {
+    trashed.push(absolutePath)
+  }
+
+  await assert.rejects(() => service.trashEntry('..', trash), /outside the active workspace/)
+  await assert.rejects(() => service.trashEntry(dir, trash), /outside the active workspace/)
+  assert.deepEqual(trashed, [])
+
+  await service.trashEntry('keep.txt', trash)
+  assert.deepEqual(trashed, [resolve(dir, 'keep.txt')])
+  assert.equal(await readFile(join(dir, 'keep.txt'), 'utf-8'), 'still here')
 })
 
 const diff = buildNewFileDiff('TEST.md', '# Test\n\nHello\n')
