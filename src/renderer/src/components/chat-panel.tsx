@@ -22,6 +22,8 @@ import {
   sidePanelContentMinWidth,
 } from './chat-panel-widths'
 import { ReviewRail } from './review-rail'
+import { GrillBar, GrillCard } from './grill-card'
+import type { GrillQuestion, GrillTurn } from '../../../shared/grill-turn'
 
 import { groupToolMessages, prepareChatMessages } from '../message-grouping'
 import { latestNextSteps } from '../next-steps'
@@ -105,6 +107,68 @@ export function ChatPanel(): React.JSX.Element {
   // press so re-triggering refocuses/selects the already-open input.
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchNonce, setSearchNonce] = useState(0)
+
+  const [grillIdeaOpen, setGrillIdeaOpen] = useState(false)
+  const [grillIdea, setGrillIdea] = useState('')
+  const [grillTurn, setGrillTurn] = useState<GrillTurn | null>(null)
+  const [grillBusy, setGrillBusy] = useState(false)
+  const [grillError, setGrillError] = useState<string | null>(null)
+  const [grillSavedIdea, setGrillSavedIdea] = useState('')
+  const grillQuestionIdRef = useRef('')
+
+  const grillQuestionKey = useCallback((turn: GrillQuestion): string => {
+    return turn.section?.trim() || turn.question.slice(0, 80)
+  }, [])
+
+  const runGrillTurn = useCallback(
+    async (call: () => Promise<GrillTurn>) => {
+      setGrillBusy(true)
+      setGrillError(null)
+      try {
+        const turn = await call()
+        setGrillTurn(turn)
+        if (turn.type === 'question') {
+          grillQuestionIdRef.current = grillQuestionKey(turn)
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : t('grill.invalid')
+        setGrillError(message)
+      } finally {
+        setGrillBusy(false)
+      }
+    },
+    [grillQuestionKey, t],
+  )
+
+  const submitGrillIdea = useCallback(() => {
+    const trimmed = grillIdea.trim()
+    if (!trimmed) return
+    setGrillSavedIdea(trimmed)
+    void runGrillTurn(() => window.piDesktop.grill.start(trimmed))
+  }, [grillIdea, runGrillTurn])
+
+  const answerGrillOption = useCallback(
+    (optionId: string) => {
+      const questionId = grillQuestionIdRef.current
+      if (!questionId) return
+      void runGrillTurn(() => window.piDesktop.grill.answer(questionId, optionId))
+    },
+    [runGrillTurn],
+  )
+
+  const confirmGrillSession = useCallback(() => {
+    void runGrillTurn(() => window.piDesktop.grill.confirm())
+  }, [runGrillTurn])
+
+  const askAnotherGrillQuestion = useCallback(() => {
+    const idea = grillSavedIdea.trim()
+    if (!idea) return
+    void runGrillTurn(() =>
+      window.piDesktop.grill.start(`${idea}\n\nAún no confirmes; haz otra pregunta.`),
+    )
+  }, [grillSavedIdea, runGrillTurn])
+
+  const grillControlsEnabled = piStatus === 'running' && !grillBusy
   useEffect(() => {
     // Same visibility test as the scroll hook: a hidden panel must not capture
     // the shortcut and open its find bar off screen.
@@ -328,6 +392,20 @@ export function ChatPanel(): React.JSX.Element {
                       </p>
                     </div>
                     <div className={clsx('w-full', messageColumn)}>
+                      {grillTurn ? (
+                        <div className="mb-4 px-4">
+                          <GrillCard
+                            turn={grillTurn}
+                            busy={grillBusy}
+                            onSelectOption={answerGrillOption}
+                            onConfirm={confirmGrillSession}
+                            onAnother={askAnotherGrillQuestion}
+                          />
+                        </div>
+                      ) : null}
+                      {grillError ? (
+                        <p className="mb-3 px-4 text-center text-xs text-red-400">{grillError}</p>
+                      ) : null}
                       {piStatus === 'running' && (
                         <div className="mb-4 flex flex-wrap justify-center gap-2 px-4">
                           {EXAMPLE_PROMPTS.map((prompt) => (
@@ -345,6 +423,18 @@ export function ChatPanel(): React.JSX.Element {
                           ))}
                         </div>
                       )}
+                      {piStatus === 'running' ? (
+                        <div className="px-4">
+                          <GrillBar
+                            ideaOpen={grillIdeaOpen}
+                            idea={grillIdea}
+                            busy={!grillControlsEnabled}
+                            onToggle={() => setGrillIdeaOpen((open) => !open)}
+                            onIdeaChange={setGrillIdea}
+                            onSubmitIdea={submitGrillIdea}
+                          />
+                        </div>
+                      ) : null}
                       <ChatInput dropZoneRef={chatDropZoneRef} />
                       <div className="px-4">
                         <ChatProjectPicker />
@@ -385,6 +475,16 @@ export function ChatPanel(): React.JSX.Element {
                             )
                           )}
                           {!isStreaming && <NextStepsBar steps={nextSteps} />}
+                          {grillTurn ? (
+                            <GrillCard
+                              turn={grillTurn}
+                              busy={grillBusy}
+                              onSelectOption={answerGrillOption}
+                              onConfirm={confirmGrillSession}
+                              onAnother={askAnotherGrillQuestion}
+                            />
+                          ) : null}
+                          {grillError ? <p className="text-xs text-red-400">{grillError}</p> : null}
                           {isStreaming && (
                             <StreamingBubble
                               content={streamingContent}
@@ -414,6 +514,16 @@ export function ChatPanel(): React.JSX.Element {
                     className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-3 pt-8 bg-gradient-to-t from-chat-column via-chat-column/80 to-transparent"
                   >
                     <div className={clsx('pointer-events-auto mx-auto w-full px-4', messageColumn)}>
+                      {piStatus === 'running' ? (
+                        <GrillBar
+                          ideaOpen={grillIdeaOpen}
+                          idea={grillIdea}
+                          busy={!grillControlsEnabled}
+                          onToggle={() => setGrillIdeaOpen((open) => !open)}
+                          onIdeaChange={setGrillIdea}
+                          onSubmitIdea={submitGrillIdea}
+                        />
+                      ) : null}
                       <CouncilPanels />
                     </div>
                     {reattachedMidTurn && (
