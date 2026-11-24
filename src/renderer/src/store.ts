@@ -1455,7 +1455,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     get().addMessage({
       id: generateId(),
       role: 'user',
-      content: message,
+      content: outgoing,
       timestamp: Date.now(),
       attachments: options?.attachments,
     })
