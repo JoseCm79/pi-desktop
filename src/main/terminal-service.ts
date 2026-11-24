@@ -1,7 +1,7 @@
 import { existsSync } from 'fs'
 import os from 'os'
 import pty, { type IPty } from 'node-pty'
-import type { TerminalStartOptions, TerminalStartResult } from '../shared/ipc-contracts'
+import type { TerminalShell, TerminalStartOptions, TerminalStartResult } from '../shared/ipc-contracts'
 import { loadPiDotenv } from './pi-dotenv'
 import { childProcessEnv } from './windows-exe-search'
 
@@ -35,7 +35,7 @@ export class TerminalService {
   ): TerminalStartResult {
     this.stop()
 
-    const shell = getShell()
+    const shell = getShell(options.shell)
     const cwd = getCwd(options.cwd)
 
     this.cwd = cwd
@@ -66,6 +66,7 @@ export class TerminalService {
       pid: terminal.pid,
       shell,
       cwd,
+      sessionId: options.sessionId ?? '',
     }
   }
 
@@ -95,9 +96,10 @@ export class TerminalService {
   }
 }
 
-function getShell(): string {
+function getShell(choice?: TerminalShell): string {
   if (process.platform === 'win32') {
-    return process.env.COMSPEC ?? 'powershell.exe'
+    if (choice === 'cmd') return 'cmd.exe'
+    return 'powershell.exe'
   }
   return process.env.SHELL ?? '/bin/bash'
 }

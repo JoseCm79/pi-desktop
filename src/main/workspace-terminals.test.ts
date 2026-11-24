@@ -93,6 +93,24 @@ test('a late exit from a replaced shell keeps the new entry', () => {
   assert.equal(terminals.length, 2)
 })
 
+test('a workspace can keep several shells and write to one of them', () => {
+  const { pool, terminals } = setup()
+  const first = pool.start('a', { cwd: '/a', sessionId: 'ps1' }, noop, noop)
+  const second = pool.start('a', { cwd: '/a', shell: 'cmd', newSession: true, sessionId: 'cmd1' }, noop, noop)
+  assert.equal(first.sessionId, 'ps1')
+  assert.equal(second.sessionId, 'cmd1')
+  assert.notEqual(first, second)
+  assert.equal(terminals.length, 2)
+  pool.write('a', 'dir\n', 'cmd1')
+  pool.write('a', 'pwd\n')
+  assert.deepEqual(terminals[0].inputs, [])
+  assert.deepEqual(terminals[1].inputs, ['dir\n', 'pwd\n'])
+  pool.stop('a', 'cmd1')
+  assert.deepEqual(terminals.map((item) => item.stops), [0, 1])
+  pool.write('a', 'ls\n')
+  assert.deepEqual(terminals[0].inputs, ['ls\n'])
+})
+
 test('a failed spawn is not cached', () => {
   let attempts = 0
   const pool = new WorkspaceTerminals(() => ({

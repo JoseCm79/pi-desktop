@@ -12,6 +12,7 @@ import { useContextMenu, buildTerminalContextMenu } from './context-menu'
 import { isNativeClipboardShortcut, usesCtrlClipboardShortcuts } from './terminal-clipboard'
 import { ResizeHandle } from './resize-handle'
 import { clampTerminalHeight, DEFAULT_TERMINAL_HEIGHT, MAX_TERMINAL_HEIGHT_RATIO } from '../../../shared/terminal-height'
+import type { TerminalShell } from '../../../shared/ipc-contracts'
 import {
   Terminal as TerminalIcon,
   X,
@@ -65,11 +66,28 @@ function selectTerminalFontSize(state: ReturnType<typeof useAppStore.getState>):
 
 // Fit xterm to its container and send the new size to the pty. Skipped while
 // the container is hidden (zero size); the resize observer fits it once shown.
-function fitAndResize(workspaceId: string, container: HTMLElement | null, terminal: XTerm, fit: FitAddon): boolean {
-  if (!container?.clientWidth || !container.clientHeight) return false
+function fitAndResize(
+  workspaceId: string,
+  container: HTMLElement | null,
+  terminal: XTerm,
+  fit: FitAddon,
+  sessionId: string | null,
+): boolean {
+  if (!container?.clientWidth || !container.clientHeight || !sessionId) return false
   fit.fit()
-  void window.piDesktop.terminal.resize(workspaceId, terminal.cols, terminal.rows).catch(() => {})
+  void window.piDesktop.terminal.resize(workspaceId, terminal.cols, terminal.rows, sessionId).catch(() => {})
   return true
+}
+
+interface OpenTerminal {
+  id: string
+  shell: TerminalShell
+  label: string
+}
+
+function sessionLabel(shell: TerminalShell, existing: readonly { shell: TerminalShell }[]): string {
+  const count = existing.filter((item) => item.shell === shell).length + 1
+  return shell === 'cmd' ? `cmd ${count}` : `PowerShell ${count}`
 }
 
 export function TerminalPanel(): React.JSX.Element {
@@ -100,33 +118,83 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
   const [maximized, setMaximized] = useState(false)
   const [height, setHeight] = useState(DEFAULT_TERMINAL_HEIGHT)
   const panelRef = useRef<HTMLDivElement>(null)
-  const [shellLabel, setShellLabel] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<OpenTerminal[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<XTerm | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
   const shellRunningRef = useRef(false)
+  const sessionsRef = useRef<OpenTerminal[]>([])
+  const activeIdRef = useRef<string | null>(null)
+  const buffersRef = useRef(new Map<string, string>())
+  const paintingRef = useRef(false)
   const { show: showContextMenu, ContextMenuComponent: TerminalContextMenu } = useContextMenu()
 
-  // Start a shell for this workspace unless one is already running or starting.
-  const startShell = useCallback(async (): Promise<void> => {
+  const paintSession = useCallback((id: string, terminal: XTerm): void => {
+    paintingRef.current = true
+    activeIdRef.current = id
+    setActiveId(id)
+    terminal.reset()
+    const first = buffersRef.current.get(id) ?? ''
+    if (first) terminal.write(first)
+    const grown = buffersRef.current.get(id) ?? ''
+    if (grown.length > first.length) terminal.write(grown.slice(first.length))
+    paintingRef.current = false
+    const fit = fitRef.current
+    if (fit) fitAndResize(workspaceId, containerRef.current, terminal, fit, id)
+  }, [workspaceId])
+
+  // The first call reuses this project's shell. Later calls start another one.
+  const startShell = useCallback(async (shell: TerminalShell = 'powershell', asNew = false): Promise<void> => {
     const terminal = terminalRef.current
     const fit = fitRef.current
-    if (!terminal || !fit || shellRunningRef.current) return
+    if (!terminal || !fit || (!asNew && shellRunningRef.current)) return
     shellRunningRef.current = true
     fit.fit()
     try {
       const result = await window.piDesktop.terminal.start(workspaceId, {
         cols: terminal.cols,
         rows: terminal.rows,
+        shell,
+        newSession: asNew,
       })
       if (terminalRef.current !== terminal) return
-      setShellLabel(result.shell.split(/[\\/]/).pop() ?? result.shell)
+      const known = sessionsRef.current.find((item) => item.id === result.sessionId)
+      const opened = known ?? {
+        id: result.sessionId,
+        shell,
+        label: sessionLabel(shell, sessionsRef.current),
+      }
+      const next = known ? sessionsRef.current : [...sessionsRef.current, opened]
+      sessionsRef.current = next
+      setSessions(next)
+      paintSession(result.sessionId, terminal)
     } catch (err) {
       if (terminalRef.current !== terminal) return
-      shellRunningRef.current = false
+      shellRunningRef.current = sessionsRef.current.length > 0
       terminal.writeln(`Failed to start terminal: ${err instanceof Error ? err.message : String(err)}`)
     }
-  }, [workspaceId])
+  }, [paintSession, workspaceId])
+
+  const closeSession = useCallback(async (id: string): Promise<void> => {
+    await window.piDesktop.terminal.stop(workspaceId, id).catch(() => {})
+    buffersRef.current.delete(id)
+    const next = sessionsRef.current.filter((item) => item.id !== id)
+    sessionsRef.current = next
+    setSessions(next)
+    const terminal = terminalRef.current
+    if (!terminal || activeIdRef.current !== id) return
+    if (next[0]) {
+      paintSession(next[0].id, terminal)
+      shellRunningRef.current = true
+      return
+    }
+    activeIdRef.current = null
+    setActiveId(null)
+    shellRunningRef.current = false
+    terminal.reset()
+  }, [paintSession, workspaceId])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -154,17 +222,31 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
     const dataDisposable = terminal.onData((data) => {
       // With no shell (e.g. after `exit`), the next key starts a new one.
       // That key only restarts: it is not sent to the new shell.
-      if (!shellRunningRef.current) {
+      if (!shellRunningRef.current || !activeIdRef.current) {
         void startShell()
         return
       }
-      void window.piDesktop.terminal.input(workspaceId, data).catch(() => {})
+      void window.piDesktop.terminal.input(workspaceId, data, activeIdRef.current).catch(() => {})
     })
     const outputCleanup = window.piDesktop.terminal.onData((event) => {
-      if (event.workspaceId === workspaceId) terminal.write(event.data)
+      if (event.workspaceId !== workspaceId || !event.sessionId) return
+      const prior = buffersRef.current.get(event.sessionId) ?? ''
+      buffersRef.current.set(event.sessionId, (prior + event.data).slice(-200_000))
+      if (!paintingRef.current && activeIdRef.current === event.sessionId) terminal.write(event.data)
     })
     const exitCleanup = window.piDesktop.terminal.onExit((event) => {
-      if (event.workspaceId !== workspaceId) return
+      if (event.workspaceId !== workspaceId || !event.sessionId) return
+      buffersRef.current.delete(event.sessionId)
+      const next = sessionsRef.current.filter((item) => item.id !== event.sessionId)
+      sessionsRef.current = next
+      setSessions(next)
+      if (activeIdRef.current !== event.sessionId) return
+      if (next[0]) {
+        paintSession(next[0].id, terminal)
+        return
+      }
+      activeIdRef.current = null
+      setActiveId(null)
       shellRunningRef.current = false
       terminal.writeln('')
       terminal.writeln(`[process exited with code ${event.exitCode}]`)
@@ -172,7 +254,7 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
     })
 
     const container = containerRef.current
-    const observer = new ResizeObserver(() => fitAndResize(workspaceId, container, terminal, fit))
+    const observer = new ResizeObserver(() => fitAndResize(workspaceId, container, terminal, fit, activeIdRef.current))
     observer.observe(container)
 
     return () => {
@@ -186,7 +268,7 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
       terminalRef.current = null
       fitRef.current = null
     }
-  }, [workspaceId, startShell, i18n])
+  }, [workspaceId, startShell, paintSession, i18n])
 
   // Start the shell when the panel is shown. A shell that exited (e.g. the
   // user typed `exit`) also starts fresh the next time the panel is shown.
@@ -201,7 +283,7 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
     const timer = window.setTimeout(() => {
       const terminal = terminalRef.current
       const fit = fitRef.current
-      if (terminal && fit && fitAndResize(workspaceId, containerRef.current, terminal, fit)) terminal.focus()
+      if (terminal && fit && fitAndResize(workspaceId, containerRef.current, terminal, fit, activeIdRef.current)) terminal.focus()
     }, 0)
     return () => window.clearTimeout(timer)
   }, [visible, maximized, workspaceId])
@@ -212,7 +294,7 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
     const fit = fitRef.current
     if (!terminal || !fit || terminal.options.fontSize === fontSize) return
     terminal.options.fontSize = fontSize
-    fitAndResize(workspaceId, containerRef.current, terminal, fit)
+    fitAndResize(workspaceId, containerRef.current, terminal, fit, activeIdRef.current)
   }, [fontSize, workspaceId])
 
   // Recolor the live terminal when the app theme changes, without recreating it.
@@ -246,7 +328,72 @@ function TerminalSession({ workspaceId, visible }: { workspaceId: string; visibl
         <div className="flex items-center gap-2">
           <TerminalIcon size={14} className="text-dim" />
           <span className="text-xs text-muted">{t('terminal.title')}</span>
-          <span className="text-[10px] text-faint">{shellLabel ?? t('terminal.title')}</span>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((open) => !open)}
+              className="rounded px-1.5 py-0.5 text-[10px] text-secondary hover:bg-card"
+              title={t('terminal.shellTitle')}
+              aria-expanded={menuOpen}
+              aria-label={t('terminal.sessions')}
+            >
+              {sessions.find((item) => item.id === activeId)?.label ?? t('terminal.powershell')}
+            </button>
+            {menuOpen && (
+              <div className="absolute left-0 top-full z-30 mt-1 w-44 rounded-md border border-border bg-surface py-1 shadow-lg">
+                {sessions.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      const view = terminalRef.current
+                      if (view && item.id !== activeIdRef.current) paintSession(item.id, view)
+                    }}
+                    className={clsx(
+                      'block w-full truncate px-2 py-1 text-left text-[11px] hover:bg-highlight',
+                      item.id === activeId ? 'text-primary' : 'text-secondary',
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    void startShell('powershell', sessions.length > 0)
+                  }}
+                  className="block w-full px-2 py-1 text-left text-[11px] text-secondary hover:bg-highlight"
+                >
+                  {t('terminal.newPowershell')}
+                </button>
+                {window.piDesktop.system.platform === 'win32' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      void startShell('cmd', true)
+                    }}
+                    className="block w-full px-2 py-1 text-left text-[11px] text-secondary hover:bg-highlight"
+                  >
+                    {t('terminal.newCmd')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={!activeId}
+                  onClick={() => {
+                    setMenuOpen(false)
+                    if (activeId) void closeSession(activeId)
+                  }}
+                  className="block w-full px-2 py-1 text-left text-[11px] text-secondary hover:bg-highlight disabled:opacity-40"
+                >
+                  {t('terminal.closeSession')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1">
           <button
