@@ -654,6 +654,8 @@ describe('Pi Desktop grill RPC env', () => {
       assert.deepEqual(slice, piDesktopGrillChildEnv())
       assert.equal(env.EXTRA, '1')
       assert.equal(piDesktopGrillRpc(env), true)
+      assert.equal(piDesktopGrillRpcEnabled(env), true)
+      assert.equal(matchesPiDesktopGrillChildEnv(env), true)
     }
   })
 
