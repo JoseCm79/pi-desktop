@@ -632,6 +632,11 @@ export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
   return { ...PI_DESKTOP_GRILL_CHILD_FLAG }
 }
 
+/** Same contract as pi-grill `piDesktopGrillRpc()` (for tests and callers). */
+export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
+  return Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG).every(([key, value]) => env[key] === value)
+}
+
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
  * {@link PI_DESKTOP_GRILL_CHILD_FLAG} last so callers cannot disable grill RPC.
