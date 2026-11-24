@@ -664,11 +664,16 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })), true)
     assert.equal(matchesPiDesktopGrillChildFlag(piDesktopGrillChildEnv()), true)
     assert.equal(matchesPiDesktopGrillChildFlag(PI_DESKTOP_GRILL_CHILD_FLAG), true)
-    assert.equal(matchesPiDesktopGrillChildFlag({}), false)
-    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: '0' }), false)
-    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: '1 ' }), false)
-    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: undefined }), false)
-    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: '' }), false)
+    const grillRpcDisabled: NodeJS.ProcessEnv[] = [
+      {},
+      { [PI_DESKTOP_GRILL_ENV]: '0' },
+      { [PI_DESKTOP_GRILL_ENV]: '1 ' },
+      { [PI_DESKTOP_GRILL_ENV]: undefined },
+      { [PI_DESKTOP_GRILL_ENV]: '' },
+    ]
+    for (const bad of grillRpcDisabled) {
+      assert.equal(matchesPiDesktopGrillChildFlag(bad), false)
+    }
   })
 })
 
