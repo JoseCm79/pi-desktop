@@ -1,7 +1,8 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
-import { access } from 'fs/promises'
+import { access, readFile } from 'fs/promises'
 import { isString, isObject } from './validation'
+import { currentGrillQuestionFromJson, grillStatePath } from '../../shared/grill-desk-state'
 import { validateStartOptions, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
@@ -129,5 +130,21 @@ export function registerPiHandlers(ctx: IpcContext): void {
 
   ipcMain.handle(IPC_CHANNELS.PI_ABORT_BASH, async () => {
     return getActivePi().sendCommand({ type: 'abort_bash' })
+  })
+
+  // ─── Grill (pi-grill JSON state) ─────────────────────────────────────────
+
+  ipcMain.handle(IPC_CHANNELS.GRILL_QUESTION, async (_event, content?: unknown) => {
+    if (!isString(content)) throw new Error('content must be a string')
+    const activeWs = workspaceManager.getActiveWorkspace()
+    if (!activeWs) return null
+    const jsonPath = grillStatePath(activeWs.path, content)
+    try {
+      await access(jsonPath)
+    } catch {
+      return null
+    }
+    const raw = await readFile(jsonPath, 'utf8')
+    return currentGrillQuestionFromJson(raw)
   })
 }

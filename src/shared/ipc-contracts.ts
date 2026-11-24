@@ -157,6 +157,9 @@ export const IPC_CHANNELS = {
   COUNCIL_RUN_CONSULTANTS: 'council:run-consultants',
   COUNCIL_ARBITER: 'council:arbiter',
 
+  // pi-grill JSON on disk (same session as /grill)
+  GRILL_QUESTION: 'grill:question',
+
   // File operations
   FILE_TREE: 'file:tree',
   FILE_SEARCH: 'file:search',
@@ -1430,6 +1433,10 @@ export interface AppSettings {
   // to 'auto' on load.
   voiceDevice: VoiceDevice
 }
+
+// ─── Grill desk (pi-grill state file) ───────────────────────────────────────
+
+export type GrillDeskQuestion = import('./grill-desk-state').GrillDeskQuestion
 
 // ─── Voice Dictation Types ──────────────────────────────────────────────────
 
