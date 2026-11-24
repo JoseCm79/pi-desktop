@@ -179,11 +179,30 @@ function isAgentEnd(line: string): boolean {
 /** Kill the run and anything it started (extension providers can spawn helpers). */
 function killRun(child: ChildProcess): void {
   if (child.exitCode !== null || child.signalCode !== null) return
+  const pid = child.pid
+  // Windows child.kill stops only the shell shim. The engine it started keeps
+  // the isolated directory open, and deleting that directory then fails the run.
+  if (process.platform === 'win32' && pid) {
+    spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+    return
+  }
   try {
-    if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL')
+    if (pid) process.kill(-pid, 'SIGKILL')
     else child.kill('SIGKILL')
   } catch {
     child.kill('SIGKILL')
+  }
+}
+
+/** Drop the isolated directory. A locked file must not discard an answer already read. */
+async function removeIsolatedDir(cwd: string): Promise<void> {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      await rm(cwd, { recursive: true, force: true })
+      return
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 40 * (attempt + 1)))
+    }
   }
 }
 
@@ -264,15 +283,18 @@ export async function generateCommitMessage(
       )
       return parseCommitMessageOutput(output)
     } finally {
-      await rm(cwd, { recursive: true, force: true })
+      await removeIsolatedDir(cwd)
     }
   } catch (error) {
     if (signal.aborted) throw error
     // Never log the diff, stdout, or stderr: they can carry prompt text or credentials.
+    const reason = error instanceof CommitMessageGenerationError
+      ? error.reason
+      : error instanceof Error ? error.message.split('\n')[0].slice(0, 160) : 'unexpected error'
     appLog.warn('git', 'Commit message generation failed', {
       engine: model.engine,
       code: failureCode(error),
-      reason: error instanceof CommitMessageGenerationError ? error.reason : 'unexpected error',
+      reason,
     })
     throw error instanceof CommitMessageGenerationError ? error : new CommitMessageGenerationError('generation-failed', 'unexpected error')
   }
