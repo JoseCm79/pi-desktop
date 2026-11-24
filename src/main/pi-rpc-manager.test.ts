@@ -617,6 +617,15 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(buildPiRunEnv(true, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
     assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
   })
+
+  test('buildPiRunEnv always merges piDesktopGrillChildEnv', () => {
+    const flag = piDesktopGrillChildEnv()
+    const env = buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0', OTHER: 'x' })
+    for (const [key, value] of Object.entries(flag)) {
+      assert.equal(env[key], value)
+    }
+    assert.equal(env.OTHER, 'x')
+  })
 })
 
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
