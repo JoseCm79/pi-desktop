@@ -653,7 +653,7 @@ export const matchesPiDesktopGrillChildEnv = matchesPiDesktopGrillChildFlag
 
 /** pi-grill `piDesktopGrillRpc()` for a child env object (e.g. {@link buildPiRunEnv} output). */
 export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
-  return matchesPiDesktopGrillChildEnv(env)
+  return matchesPiDesktopGrillChildFlag(env)
 }
 
 /**
