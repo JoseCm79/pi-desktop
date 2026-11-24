@@ -190,3 +190,10 @@ export function arrowAction(key: ArrowKey, ctx: ArrowContext): ArrowAction {
 
   return { kind: 'none' }
 }
+
+/** Caret selection end on rename focus: file stem, or full name for folders and dotfiles. */
+export function nameSelectionEnd(name: string, directory: boolean): number {
+  if (directory) return name.length
+  const dot = name.lastIndexOf('.')
+  return dot > 0 ? dot : name.length
+}

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -5,12 +8,16 @@ import {
   baseName,
   clipboardFrom,
   isSafeEntryName,
+  nameSelectionEnd,
   parentDir,
   pasteOps,
   rangeBetween,
   selectionRoots,
   uniqueCopyName,
 } from './tree-selection'
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..')
+const treeLocaleKeys = ['nameLabel', 'cut', 'copyPath', 'copyRelativePath', 'replaceConfirm'] as const
 
 test('selection roots drop children of a selected folder', () => {
   assert.deepEqual(selectionRoots(['src', 'src/a.ts', 'readme.md', 'src']), ['src', 'readme.md'])
@@ -102,4 +109,32 @@ test('arrow right expands a closed folder or selects its first child', () => {
 
 test('arrow down at the last visible row is a no-op', () => {
   assert.deepEqual(arrowAction('ArrowDown', arrowCtx('readme.md')), { kind: 'none' })
+})
+
+test('nameSelectionEnd highlights file stems but keeps dotfiles and folders whole', () => {
+  assert.equal(nameSelectionEnd('app.tsx', false), 3)
+  assert.equal(nameSelectionEnd('.gitignore', false), 10)
+  assert.equal(nameSelectionEnd('docs.old', true), 8)
+})
+
+test('TreeNameInput declares rename field props and keyboard handling', () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../components/tree-name-input.tsx'), 'utf8')
+  assert.match(source, /export function TreeNameInput/)
+  for (const prop of ['initial', 'selectEnd', 'label', 'onCommit', 'onCancel'] as const) {
+    assert.match(source, new RegExp(prop))
+  }
+  assert.match(source, /setSelectionRange\(0, selectEnd\)/)
+  assert.match(source, /event\.key === 'Enter'/)
+  assert.match(source, /event\.key === 'Escape'/)
+})
+
+test('new file-tree strings exist in every locale', () => {
+  for (const locale of ['en', 'ru', 'tr', 'uk', 'zh-Hans'] as const) {
+    const catalog = JSON.parse(
+      readFileSync(join(repoRoot, `resources/locales/${locale}/translation.json`), 'utf8')
+    ) as { files?: { tree?: Record<string, string> } }
+    for (const key of treeLocaleKeys) {
+      assert.ok(catalog.files?.tree?.[key], `${locale} missing files.tree.${key}`)
+    }
+  }
 })

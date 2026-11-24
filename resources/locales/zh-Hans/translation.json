@@ -744,10 +744,15 @@
       "typeToSearch": "输入以搜索…"
     },
     "tree": {
+      "copyPath": "复制路径",
+      "copyRelativePath": "复制相对路径",
+      "cut": "剪切",
       "folderMissingHint": "该文件夹可能已被移动或删除。在侧边栏中右键点击工作区并选择“更改文件夹…”，将其指向其他位置。",
       "folderNotFound": "未找到文件夹",
+      "nameLabel": "名称",
       "noWorkspaceHint": "通过侧边栏的工作区切换器切换到一个项目文件夹。",
-      "noWorkspaceOpen": "未打开工作区"
+      "noWorkspaceOpen": "未打开工作区",
+      "replaceConfirm": "此处已有文件。要替换吗？"
     }
   },
   "home": {
