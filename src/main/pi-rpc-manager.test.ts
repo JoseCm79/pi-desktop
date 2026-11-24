@@ -625,6 +625,8 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(env.PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
     assert.equal(env.PATH, 'x')
     assert.equal(matchesPiDesktopGrillChildFlag(env), true)
+    const childSlice = { [PI_DESKTOP_GRILL_ENV]: env[PI_DESKTOP_GRILL_ENV] } satisfies PiDesktopGrillChildEnv
+    assert.deepEqual(childSlice, PI_DESKTOP_GRILL_CHILD_FLAG)
   })
 
   test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
