@@ -61,4 +61,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   voiceModel: null,
   voicePrecision: 'int8',
   voiceDevice: 'auto',
-}
+  grillModel: null,
+} as AppSettings
