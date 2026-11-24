@@ -7,11 +7,18 @@ import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
 import { detectPiInstallations, getConfiguredEngineKind, PiRpcManager } from '../pi-rpc-manager'
 import { t } from '../../shared/i18n'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { grillModelFromSettings } from '../../shared/grill-model'
+import {
+  featureIdFromGrillYaml,
+  grillArtifactPaths,
+  grillArtifactsConfirmPrompt,
+  splitGrillArtifacts,
+} from '../grill-artifacts'
 import {
   GRILL_NO_MODEL_ERROR,
   answerGrill,
-  confirmGrill,
   grillClientFromManager,
   openGrill,
 } from '../grill-session'
@@ -196,6 +203,22 @@ export function registerPiHandlers(ctx: IpcContext): void {
   ipcMain.handle(IPC_CHANNELS.GRILL_CONFIRM, async () => {
     await loadGrillModel()
     const manager = await ensureGrillPi()
-    return confirmGrill(grillClientFromManager(manager))
+    const activeWs = workspaceManager.getActiveWorkspace()
+    if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
+    const root = activeWs.path
+    const client = grillClientFromManager(manager)
+    const modelText = await client.prompt(grillArtifactsConfirmPrompt())
+    const { yaml, verifier } = splitGrillArtifacts(modelText)
+    const featureId = featureIdFromGrillYaml(yaml)
+    const day = new Date().toISOString().slice(0, 10)
+    const { specPath, verifierPath } = grillArtifactPaths(root, day, featureId)
+    const specDir = join(root, 'docs', 'superpowers', 'specs')
+    const stem = `${day}-${featureId}`
+    const specFile = join(specDir, `${stem}.yaml`)
+    const verifierFile = join(specDir, `${stem}-verifier.json`)
+    await mkdir(dirname(specFile), { recursive: true })
+    await writeFile(specFile, yaml.endsWith('\n') ? yaml : `${yaml}\n`, 'utf8')
+    await writeFile(verifierFile, `${JSON.stringify(verifier, null, 2)}\n`, 'utf8')
+    return { specPath, verifierPath }
   })
 }
