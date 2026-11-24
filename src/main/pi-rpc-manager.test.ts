@@ -21,6 +21,7 @@ import {
   setPiExecutableOverride,
   toPiCli,
   type PiCli,
+  type PiDesktopGrillChildEnv,
 } from './pi-rpc-manager'
 import type { PiResolution, ResolutionDeps } from './pi-binary-resolution'
 import { appLog } from './app-log'
@@ -603,7 +604,8 @@ describe('Pi Desktop grill RPC env', () => {
   test('pi-grill env names match pi-desktop exports', () => {
     assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
     assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
-    assert.deepEqual(piDesktopGrillChildEnv(), { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
+    const contract: PiDesktopGrillChildEnv = piDesktopGrillChildEnv()
+    assert.deepEqual(contract, { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
   })
 
   test('buildPiRunEnv(false,{PATH:\'x\'}) sets PI_DESKTOP_GRILL to 1', () => {
