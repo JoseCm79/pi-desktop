@@ -157,11 +157,6 @@ export const IPC_CHANNELS = {
   COUNCIL_RUN_CONSULTANTS: 'council:run-consultants',
   COUNCIL_ARBITER: 'council:arbiter',
 
-  // Grill interview (separate Pi manager)
-  GRILL_START: 'grill:start',
-  GRILL_ANSWER: 'grill:answer',
-  GRILL_CONFIRM: 'grill:confirm',
-
   // File operations
   FILE_TREE: 'file:tree',
   FILE_SEARCH: 'file:search',
@@ -1434,17 +1429,7 @@ export interface AppSettings {
   // 'gpu'. It picks which precision Settings downloads. Unknown values reset
   // to 'auto' on load.
   voiceDevice: VoiceDevice
-  /** Dedicated grill interview model; unrelated to the coding chat model. */
-  grillModel: import('./grill-model').GrillModel | null
 }
-
-/** Renderer → main when the user picks a grill option. */
-export interface GrillAnswerRequest {
-  questionId: string
-  optionId: string
-}
-
-export type GrillIpcTurn = import('./grill-turn').GrillTurn
 
 // ─── Voice Dictation Types ──────────────────────────────────────────────────
 

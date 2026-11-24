@@ -5,23 +5,8 @@ import { isString, isObject } from './validation'
 import { validateStartOptions, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
-import { detectPiInstallations, getConfiguredEngineKind, PiRpcManager } from '../pi-rpc-manager'
+import { detectPiInstallations, getConfiguredEngineKind } from '../pi-rpc-manager'
 import { t } from '../../shared/i18n'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { grillModelFromSettings } from '../../shared/grill-model'
-import {
-  featureIdFromGrillYaml,
-  grillArtifactPaths,
-  grillArtifactsConfirmPrompt,
-  splitGrillArtifacts,
-} from '../grill-artifacts'
-import {
-  GRILL_NO_MODEL_ERROR,
-  answerGrill,
-  grillClientFromManager,
-  openGrill,
-} from '../grill-session'
 
 export function registerPiHandlers(ctx: IpcContext): void {
   const { workspaceManager, getActivePi } = ctx
@@ -144,81 +129,5 @@ export function registerPiHandlers(ctx: IpcContext): void {
 
   ipcMain.handle(IPC_CHANNELS.PI_ABORT_BASH, async () => {
     return getActivePi().sendCommand({ type: 'abort_bash' })
-  })
-
-  // ─── Grill (dedicated Pi manager) ─────────────────────────────────────────
-
-  let grillPi: PiRpcManager | null = null
-
-  async function ensureGrillPi(): Promise<PiRpcManager> {
-    const activeWs = workspaceManager.getActiveWorkspace()
-    if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
-    let cwd = activeWs.path
-    try {
-      await access(cwd)
-    } catch {
-      cwd = process.env.HOME ?? process.env.USERPROFILE ?? process.cwd()
-    }
-    if (grillPi?.getStatus().status === 'running') return grillPi
-    grillPi?.stop()
-    grillPi = new PiRpcManager()
-    const settings = await loadAppSettings(workspaceManager)
-    const startOptions = applyPermissionModeToStartOptions(
-      { cwd, noSession: true, continueSession: false },
-      settings,
-    )
-    await grillPi.start(startOptions)
-    return grillPi
-  }
-
-  async function resetGrillPi(): Promise<PiRpcManager> {
-    grillPi?.stop()
-    grillPi = null
-    return ensureGrillPi()
-  }
-
-  async function loadGrillModel() {
-    const settings = await loadAppSettings(workspaceManager)
-    const model = grillModelFromSettings(settings)
-    if (!model) throw new Error(GRILL_NO_MODEL_ERROR)
-    return model
-  }
-
-  ipcMain.handle(IPC_CHANNELS.GRILL_START, async (_event, idea: unknown) => {
-    if (!isString(idea) || !idea.trim()) throw new Error('La idea no puede estar vacía.')
-    const model = await loadGrillModel()
-    const manager = await resetGrillPi()
-    return openGrill(grillClientFromManager(manager), model, idea.trim())
-  })
-
-  ipcMain.handle(IPC_CHANNELS.GRILL_ANSWER, async (_event, payload: unknown) => {
-    if (!isObject(payload) || !isString(payload.questionId) || !isString(payload.optionId)) {
-      throw new Error('questionId y optionId son obligatorios.')
-    }
-    await loadGrillModel()
-    const manager = await ensureGrillPi()
-    return answerGrill(grillClientFromManager(manager), payload.questionId.trim(), payload.optionId.trim())
-  })
-
-  ipcMain.handle(IPC_CHANNELS.GRILL_CONFIRM, async () => {
-    await loadGrillModel()
-    const manager = await ensureGrillPi()
-    const activeWs = workspaceManager.getActiveWorkspace()
-    if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
-    const root = activeWs.path
-    const client = grillClientFromManager(manager)
-    const modelText = await client.prompt(grillArtifactsConfirmPrompt())
-    const { yaml, verifier } = splitGrillArtifacts(modelText)
-    const featureId = featureIdFromGrillYaml(yaml)
-    const day = new Date().toISOString().slice(0, 10)
-    const { specPath, verifierPath } = grillArtifactPaths(root, day, featureId)
-    const specDir = join(root, 'docs', 'superpowers', 'specs')
-    const stem = `${day}-${featureId}`
-    const specFile = join(specDir, `${stem}.yaml`)
-    const verifierFile = join(specDir, `${stem}-verifier.json`)
-    await mkdir(dirname(specFile), { recursive: true })
-    await writeFile(specFile, yaml.endsWith('\n') ? yaml : `${yaml}\n`, 'utf8')
-    await writeFile(verifierFile, `${JSON.stringify(verifier, null, 2)}\n`, 'utf8')
-    return { specPath, verifierPath }
   })
 }
