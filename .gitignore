@@ -108,6 +108,8 @@ speech-models/
 MEMORY.md
 TEST.md
 docs/superpowers/
+# cloop run state stays local; the dashboard URL carries a token
+.scratch/
 
 # AI Coding Agents
 .serena/
