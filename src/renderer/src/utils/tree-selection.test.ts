@@ -7,11 +7,15 @@ import {
   arrowAction,
   baseName,
   clipboardFrom,
+  createDestination,
+  dragPastThreshold,
+  dropDirectory,
   isSafeEntryName,
   nameSelectionEnd,
   parentDir,
   pasteOps,
   rangeBetween,
+  rowClick,
   selectionRoots,
   TREE_MENU_IDS,
   uniqueCopyName,
@@ -112,6 +116,38 @@ test('arrow down at the last visible row is a no-op', () => {
   assert.deepEqual(arrowAction('ArrowDown', arrowCtx('readme.md')), { kind: 'none' })
 })
 
+test('rowClick maps modifiers and entry kind to select, range, toggle, or open', () => {
+  assert.deepEqual(rowClick('src', true, { shiftKey: false, toggleKey: false, hasAnchor: false }), {
+    kind: 'select-dir',
+    path: 'src',
+  })
+  assert.deepEqual(rowClick('src/a.ts', false, { shiftKey: false, toggleKey: false, hasAnchor: false }), {
+    kind: 'open-file',
+    path: 'src/a.ts',
+  })
+  assert.deepEqual(rowClick('src/b.ts', false, { shiftKey: true, toggleKey: false, hasAnchor: true }), {
+    kind: 'range',
+    path: 'src/b.ts',
+  })
+  assert.deepEqual(rowClick('readme.md', false, { shiftKey: false, toggleKey: true, hasAnchor: false }), {
+    kind: 'toggle',
+    path: 'readme.md',
+  })
+})
+
+test('dragPastThreshold needs a four-pixel movement', () => {
+  assert.equal(dragPastThreshold(3, 0), false)
+  assert.equal(dragPastThreshold(4, 0), true)
+  assert.equal(dragPastThreshold(0, 4), true)
+})
+
+test('createDestination and dropDirectory pick parent dirs for files', () => {
+  assert.equal(createDestination(['src/a.ts'], false), 'src')
+  assert.equal(dropDirectory('src/a.ts', false), 'src')
+  assert.equal(createDestination(['src'], true), 'src')
+  assert.equal(dropDirectory('src', true), 'src')
+})
+
 test('TREE_MENU_IDS follows the explorer context-menu order', () => {
   assert.deepEqual([...TREE_MENU_IDS], [
     'new-file',
@@ -133,6 +169,8 @@ test('file-tree.tsx wires clipboard, rename input, and drops without window.prom
   assert.match(source, /TreeNameInput/)
   assert.match(source, /performDrop/)
   assert.match(source, /TREE_MENU_IDS\.map/)
+  assert.match(source, /rowClick/)
+  assert.match(source, /dragPastThreshold/)
 })
 
 test('nameSelectionEnd highlights file stems but keeps dotfiles and folders whole', () => {

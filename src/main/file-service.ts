@@ -579,21 +579,40 @@ export class FileService {
     await trash(resolved)
   }
 
-  async moveEntry(fromPath: string, toPath: string): Promise<void> {
+  async moveEntry(fromPath: string, toPath: string, options?: { overwrite?: boolean }): Promise<void> {
     const source = await this.resolveInsideWorkspace(fromPath, 'write')
     const dest = await this.resolveInsideWorkspace(toPath, 'write')
     await this.assertNotWorkspaceRoot(source)
     this.assertNotInside(source, dest)
+    const destExists = await this.pathExistsAt(dest)
+    if (destExists && !options?.overwrite) throw new Error('exists')
+    if (destExists) await rm(dest, { recursive: true, force: true })
     await mkdir(dirname(dest), { recursive: true })
     await rename(source, dest)
   }
 
-  async copyEntry(fromPath: string, toPath: string): Promise<void> {
+  async copyEntry(fromPath: string, toPath: string, options?: { overwrite?: boolean }): Promise<void> {
     const source = await this.resolveInsideWorkspace(fromPath, 'read')
     const dest = await this.resolveInsideWorkspace(toPath, 'write')
     this.assertNotInside(source, dest)
+    const destExists = await this.pathExistsAt(dest)
+    if (destExists && !options?.overwrite) throw new Error('exists')
     await mkdir(dirname(dest), { recursive: true })
-    await cp(source, dest, { recursive: true, force: false, errorOnExist: true })
+    await cp(source, dest, {
+      recursive: true,
+      force: options?.overwrite === true,
+      errorOnExist: !options?.overwrite,
+    })
+  }
+
+  private async pathExistsAt(absolutePath: string): Promise<boolean> {
+    try {
+      await stat(absolutePath)
+      return true
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false
+      throw err
+    }
   }
 
   private async assertNotWorkspaceRoot(resolved: string): Promise<void> {

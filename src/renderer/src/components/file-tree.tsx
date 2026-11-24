@@ -7,6 +7,9 @@ import {
   arrowAction,
   baseName,
   clipboardFrom,
+  createDestination,
+  dragPastThreshold,
+  dropDirectory,
   isInside,
   isSafeEntryName,
   joinRel,
@@ -14,6 +17,7 @@ import {
   parentDir,
   pasteOps,
   rangeBetween,
+  rowClick,
   selectionRoots,
   TREE_MENU_IDS,
   type ArrowKey,
@@ -106,8 +110,8 @@ function visiblePaths(nodes: FileTreeNode[] | undefined, expanded: ReadonlySet<s
 
 function destinationDir(paths: readonly string[], nodes: FileTreeNode[] | undefined): string {
   const roots = selectionRoots(paths)
-  if (roots.length !== 1) return roots[0] ? parentDir(roots[0]) : ''
-  return findNode(nodes, roots[0])?.type === 'directory' ? roots[0] : parentDir(roots[0])
+  const isDirectory = roots.length === 1 && findNode(nodes, roots[0])?.type === 'directory'
+  return createDestination(paths, isDirectory)
 }
 
 function alertError(error: unknown): void {
@@ -132,6 +136,7 @@ export function FileTree(): React.JSX.Element {
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
   const dragging = useRef<string[]>([])
   const dragCopies = useRef(false)
+  const dragPointer = useRef<{ x: number; y: number } | null>(null)
   const [nameEdit, setNameEdit] = useState<NameEditState | null>(null)
   const { show: showContextMenu, ContextMenuComponent } = useContextMenu()
   const [pathExists, setPathExists] = useState(true)
@@ -458,23 +463,28 @@ export function FileTree(): React.JSX.Element {
 
   const onSelect = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
     const path = norm(node.relativePath)
-    if (event.shiftKey && anchor.current) {
-      setSelected(new Set(rangeBetween(visiblePaths(tree?.children, expanded), anchor.current, path)))
+    const click = rowClick(path, node.type === 'directory', {
+      shiftKey: event.shiftKey,
+      toggleKey: event.ctrlKey || event.metaKey,
+      hasAnchor: anchor.current != null,
+    })
+    if (click.kind === 'range') {
+      setSelected(new Set(rangeBetween(visiblePaths(tree?.children, expanded), anchor.current!, click.path)))
       return
     }
-    if (event.ctrlKey || event.metaKey) {
+    if (click.kind === 'toggle') {
       setSelected((prev) => {
         const next = new Set(prev)
-        if (next.has(path)) next.delete(path)
-        else next.add(path)
+        if (next.has(click.path)) next.delete(click.path)
+        else next.add(click.path)
         return next
       })
-      anchor.current = path
+      anchor.current = click.path
       return
     }
-    if (node.type === 'directory') {
-      setSelected(new Set([path]))
-      anchor.current = path
+    if (click.kind === 'select-dir') {
+      setSelected(new Set([click.path]))
+      anchor.current = click.path
       return
     }
     void openFile(node)
@@ -567,7 +577,20 @@ export function FileTree(): React.JSX.Element {
     showContextMenu(event, menuFor(paths, dir))
   }, [menuFor, selected, showContextMenu])
 
+  const onRowPointerDown = useCallback((event: React.PointerEvent) => {
+    dragPointer.current = { x: event.clientX, y: event.clientY }
+  }, [])
+
   const onDragStart = useCallback((node: FileTreeNode, event: React.DragEvent) => {
+    const origin = dragPointer.current
+    if (origin) {
+      const dx = event.clientX - origin.x
+      const dy = event.clientY - origin.y
+      if (!dragPastThreshold(dx, dy)) {
+        event.preventDefault()
+        return
+      }
+    }
     const path = norm(node.relativePath)
     const paths = selected.has(path) ? [...selected] : [path]
     if (!selected.has(path)) {
@@ -757,6 +780,7 @@ export function FileTree(): React.JSX.Element {
             onSelect={onSelect}
             onContextMenu={onNodeMenu}
             onDragStart={onDragStart}
+            onRowPointerDown={onRowPointerDown}
             onToggleExpand={toggleExpand}
             onCommitName={(value) => void commitName(value)}
             onCancelName={cancelName}
@@ -813,6 +837,7 @@ function TreeNodeComponent({
   onSelect,
   onContextMenu,
   onDragStart,
+  onRowPointerDown,
   onToggleExpand,
   onCommitName,
   onCancelName,
@@ -833,6 +858,7 @@ function TreeNodeComponent({
   onSelect: (node: FileTreeNode, event: React.MouseEvent) => void
   onContextMenu: (node: FileTreeNode, event: React.MouseEvent) => void
   onDragStart: (node: FileTreeNode, event: React.DragEvent) => void
+  onRowPointerDown: (event: React.PointerEvent) => void
   onToggleExpand: (path: string, open?: boolean) => void
   onCommitName: (value: string) => void
   onCancelName: () => void
@@ -844,7 +870,7 @@ function TreeNodeComponent({
   const isDir = node.type === 'directory'
   const isOpen = expanded.has(path)
   const isSelected = selected.has(path)
-  const dir = isDir ? path : parentDir(path)
+  const dir = dropDirectory(path, isDir)
   const status = gitStatus[node.relativePath]
   const isCut = cutPaths.has(path)
   const isRenaming = nameEdit?.kind === 'rename' && nameEdit.path === path
@@ -853,6 +879,7 @@ function TreeNodeComponent({
   const row = (
     <div
       draggable
+      onPointerDown={onRowPointerDown}
       onDragStart={(event) => onDragStart(node, event)}
       onDragEnd={onDragEnd}
       onDragOver={(event) => {
@@ -958,6 +985,7 @@ function TreeNodeComponent({
               onSelect={onSelect}
               onContextMenu={onContextMenu}
               onDragStart={onDragStart}
+              onRowPointerDown={onRowPointerDown}
               onToggleExpand={onToggleExpand}
               onCommitName={onCommitName}
               onCancelName={onCancelName}

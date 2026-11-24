@@ -53,6 +53,25 @@ test('writeFileContent writes inside the workspace but refuses traversal', async
   await assert.rejects(() => service.writeFileContent('../escape.txt', 'x'), /outside the active workspace/)
 })
 
+test('moveEntry and copyEntry throw exists when the destination is taken', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'pi-fs-exists-'))
+  const service = new FileService(dir)
+  await writeFile(join(dir, 'from.txt'), 'from-body')
+  await writeFile(join(dir, 'taken.txt'), 'stay')
+  await assert.rejects(() => service.moveEntry('from.txt', 'taken.txt'), (error: Error) => error.message === 'exists')
+  assert.equal(await readFile(join(dir, 'taken.txt'), 'utf-8'), 'stay')
+  await service.moveEntry('from.txt', 'taken.txt', { overwrite: true })
+  assert.equal(await readFile(join(dir, 'taken.txt'), 'utf-8'), 'from-body')
+  await assert.rejects(() => service.readFileContent('from.txt'))
+
+  await writeFile(join(dir, 'src.txt'), 'src-copy')
+  await writeFile(join(dir, 'dest.txt'), 'dest-old')
+  await assert.rejects(() => service.copyEntry('src.txt', 'dest.txt'), (error: Error) => error.message === 'exists')
+  assert.equal(await readFile(join(dir, 'dest.txt'), 'utf-8'), 'dest-old')
+  await service.copyEntry('src.txt', 'dest.txt', { overwrite: true })
+  assert.equal(await readFile(join(dir, 'dest.txt'), 'utf-8'), 'src-copy')
+})
+
 test('copy, move, and remove stay inside the workspace', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pi-fs-edit-'))
   const service = new FileService(dir)
