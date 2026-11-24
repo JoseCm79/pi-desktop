@@ -29,6 +29,15 @@ export interface GrillDeskQuestion {
   recommendationReason?: string
 }
 
+export interface GrillPinnedQuestion {
+  question: string
+  context?: string
+  options: GrillDeskOption[]
+  recommended?: string
+  recommendationReason?: string
+  section?: string
+}
+
 export interface GrillStateQuestion {
   id: string
   section: string
@@ -41,6 +50,7 @@ export interface GrillStateQuestion {
   userChoice?: string
   reason?: string
   statusNote?: string
+  pinned?: GrillPinnedQuestion
 }
 
 export interface GrillStateFile {
@@ -101,4 +111,44 @@ export function currentGrillQuestionFromJson(raw: string): GrillDeskQuestion | n
   } catch {
     return null
   }
+}
+
+export function grillPinned(question: GrillStateQuestion): GrillPinnedQuestion {
+  return {
+    question: question.question,
+    context: question.context,
+    options: question.options.map((option) => ({ ...option })),
+    recommended: question.recommended,
+    recommendationReason: question.recommendationReason,
+    section: question.section,
+  }
+}
+
+/** Marks the current question answered and promotes the next pending row to current. */
+export function answerGrillState(state: GrillStateFile, questionId: string, optionValue: string): GrillStateFile {
+  const next: GrillStateFile = structuredClone(state)
+  const question = next.questions.find((row) => row.id === questionId)
+  if (!question || question.status !== 'current') {
+    throw new Error(`question is not current: ${questionId}`)
+  }
+  const option = question.options.find((row) => row.value === optionValue)
+  if (!option || !option.label.trim()) {
+    throw new Error(`option not found: ${optionValue}`)
+  }
+  question.pinned = grillPinned(question)
+  question.userChoice = option.label
+  question.status = 'answered'
+  const pending = next.questions.find((row) => row.status === 'pending')
+  if (pending) pending.status = 'current'
+  return next
+}
+
+export function grillAnswerPrompt(questionId: string, optionLabel: string): string {
+  return `Grill answer ${questionId}: ${optionLabel}`
+}
+
+/** Idea text after a `/grill ` command on the same session. */
+export function parseGrillContentFromOutgoing(outgoing: string): string | null {
+  const match = /^\/grill\s+(.+)$/s.exec(outgoing.trim())
+  return match ? match[1]!.trim() : null
 }

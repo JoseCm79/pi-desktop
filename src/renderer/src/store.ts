@@ -4,6 +4,7 @@ import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
 import { outgoingFromCloop } from '../../shared/cloop-lead'
+import { parseGrillContentFromOutgoing } from '../../shared/grill-desk-state'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -77,6 +78,7 @@ import type {
   NoteUpdate,
   UpdateCheckResult,
   PromptImage,
+  GrillDeskQuestion,
   CouncilArbiterRequest,
   PermissionRule,
   PermissionRulesScope,
@@ -423,6 +425,10 @@ interface AppState {
   // Council run UI state (null when no council run is active)
   councilRun: CouncilRunState | null
 
+  /** pi-grill interview idea for the active workspace (`/grill <idea>` on this session). */
+  grillDeskContent: string | null
+  grillDeskQuestion: GrillDeskQuestion | null
+
   // File preview. A single target drives the side-panel preview; `kind` selects
   // the viewer (code editor with Source/Preview toggle, or image viewer). `path`
   // is absolute (readable via readAttachment / file:// even outside the
@@ -527,6 +533,9 @@ interface AppActions {
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
   cancelCouncil: () => void
+  refreshGrillDeskQuestion: () => Promise<void>
+  answerGrillDeskOption: (optionValue: string) => Promise<void>
+  clearGrillDesk: () => void
   abort: () => Promise<void>
   confirmSessionChange: (action: SessionChangeAction) => Promise<boolean>
 
@@ -1220,6 +1229,8 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   customModelsFile: null,
   customModelsEdited: false,
   councilRun: null,
+  grillDeskContent: null,
+  grillDeskQuestion: null,
 
   previewTarget: null,
   editorDirty: false,
@@ -1420,6 +1431,10 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       return
     }
     const outgoing = rewritten.action === 'send' ? rewritten.text : message
+    const grillContent = parseGrillContentFromOutgoing(outgoing)
+    if (grillContent) {
+      set({ grillDeskContent: grillContent, grillDeskQuestion: null })
+    }
 
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
@@ -1504,8 +1519,34 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
         timestamp: Date.now(),
       })
       if (!isStreaming) set({ isStreaming: false })
+    } finally {
+      if (grillContent) void get().refreshGrillDeskQuestion()
     }
   },
+
+  refreshGrillDeskQuestion: async () => {
+    const content = get().grillDeskContent
+    if (!content) {
+      set({ grillDeskQuestion: null })
+      return
+    }
+    const question = await window.piDesktop.grill.question(content)
+    set({ grillDeskQuestion: question })
+  },
+
+  answerGrillDeskOption: async (optionValue) => {
+    const { grillDeskContent, grillDeskQuestion } = get()
+    if (!grillDeskContent || !grillDeskQuestion) return
+    const question = await window.piDesktop.grill.answer({
+      content: grillDeskContent,
+      questionId: grillDeskQuestion.id,
+      optionValue,
+    })
+    set({ grillDeskQuestion: question })
+    if (!question) void get().refreshGrillDeskQuestion()
+  },
+
+  clearGrillDesk: () => set({ grillDeskContent: null, grillDeskQuestion: null }),
 
   sendSteer: async (message) => {
     try {
