@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -598,18 +598,20 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
   }
 })
 
-test('pi-grill env names match pi-desktop exports', () => {
-  assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
-  assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
-})
+describe('Pi Desktop grill RPC env', () => {
+  test('pi-grill env names match pi-desktop exports', () => {
+    assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
+    assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
+  })
 
-test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
-  const env = buildPiRunEnv(false, { PATH: 'x' })
-  assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
-  assert.equal(env.PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
-  assert.equal(env.PATH, 'x')
-  assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
-  assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+  test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
+    const env = buildPiRunEnv(false, { PATH: 'x' })
+    assert.equal(env[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(env.PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    assert.equal(env.PATH, 'x')
+    assert.equal(buildPiRunEnv(true, { FOO: 'bar' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })[PI_DESKTOP_GRILL_ENV], PI_DESKTOP_GRILL_VALUE)
+  })
 })
 
 test('a direct Pi start does not hand the current-folder search switch to the engine', SKIP_ON_WINDOWS, async () => {
