@@ -625,6 +625,7 @@ export function buildPiInvocation(
 export const PI_DESKTOP_GRILL_ENV = 'PI_DESKTOP_GRILL'
 export const PI_DESKTOP_GRILL_VALUE = '1'
 
+/** Pi child env; sets {@link PI_DESKTOP_GRILL_ENV} so pi-grill allows `/grill` in RPC mode. */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
     ...loadPiDotenv(),
