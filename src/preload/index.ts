@@ -82,13 +82,17 @@ import type {
   RepoSet,
   RepoSetDraft,
   GitBranchSwitchResult,
+  GitConflictSide,
   GitConveyorStatus,
+  GitMergeConflicts,
   GitCommitMessageRequest,
   GitCommitMessageSuggestion,
   GitConveyorCommitOptions,
   GitConveyorPullRequestOptions,
   GitConveyorPullRequestResult,
   I18nEnvironment,
+  OrchestratorAction,
+  OrchestratorResult,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
@@ -260,6 +264,10 @@ interface PiDesktopAPI {
     onProgress(callback: (event: CouncilProgressEvent) => void): () => void
   }
 
+  orchestrator: {
+    run(action: OrchestratorAction): Promise<OrchestratorResult>
+  }
+
   // Voice dictation: on-device speech-to-text models
   voice: {
     status(): Promise<VoiceStatus>
@@ -312,10 +320,20 @@ interface PiDesktopAPI {
     /** Suggest an English subject for the pending commit diff; never throws for model failures. */
     generateCommitMessage(request: GitCommitMessageRequest): Promise<GitCommitMessageSuggestion>
     localBranches(): Promise<string[]>
+    remoteBranches(): Promise<string[]>
     switchBranch(workspaceId: string, branch: string): Promise<GitBranchSwitchResult>
+    switchRemote(workspaceId: string, branch: string): Promise<GitBranchSwitchResult>
     createBranch(workspaceId: string, name: string): Promise<GitBranchSwitchResult>
     commit(options: GitConveyorCommitOptions): Promise<GitConveyorStatus>
+    stage(paths: string[]): Promise<void>
+    unstage(paths: string[]): Promise<void>
+    pull(): Promise<GitConveyorStatus>
     push(): Promise<GitConveyorStatus>
+    merge(branch: string): Promise<GitConveyorStatus>
+    clone(url: string, parentDir: string): Promise<string>
+    conflicts(): Promise<GitMergeConflicts>
+    resolveConflict(path: string, side: GitConflictSide): Promise<void>
+    finishMerge(message?: string): Promise<GitConveyorStatus>
     createPullRequest(options: GitConveyorPullRequestOptions): Promise<GitConveyorPullRequestResult>
   }
 
@@ -335,6 +353,10 @@ interface PiDesktopAPI {
     read(path: string): Promise<string>
     readAttachment(path: string): Promise<AttachmentReadResult>
     write(path: string, content: string): Promise<{ ok: boolean }>
+    mkdir(path: string): Promise<{ ok: boolean }>
+    remove(path: string): Promise<{ ok: boolean }>
+    move(fromPath: string, toPath: string): Promise<{ ok: boolean }>
+    copy(fromPath: string, toPath: string): Promise<{ ok: boolean }>
     getDiff(filePath?: string): Promise<string>
     getStagedDiff(filePath?: string): Promise<string>
     discardDiff(workspaceId: string, patches: string[]): Promise<void>
@@ -398,6 +420,10 @@ interface PiDesktopAPI {
     get(): Promise<DiagnosticsReport>
   }
 
+  phone: {
+    invite(): Promise<{ ok: true } | { ok: false; reason: 'disabled' | 'failed' }>
+  }
+
   // Update check (GitHub releases)
   updates: {
     check(): Promise<UpdateCheckResult>
@@ -405,9 +431,9 @@ interface PiDesktopAPI {
 
   terminal: {
     start(workspaceId: string, options?: TerminalStartOptions): Promise<TerminalStartResult>
-    input(workspaceId: string, data: string): Promise<void>
-    resize(workspaceId: string, cols: number, rows: number): Promise<void>
-    stop(workspaceId: string): Promise<void>
+    input(workspaceId: string, data: string, sessionId?: string): Promise<void>
+    resize(workspaceId: string, cols: number, rows: number, sessionId?: string): Promise<void>
+    stop(workspaceId: string, sessionId?: string): Promise<void>
     onData(callback: (event: TerminalDataEvent) => void): () => void
     onExit(callback: (event: TerminalExitEvent) => void): () => void
   }
@@ -586,6 +612,10 @@ const api: PiDesktopAPI = {
     },
   },
 
+  orchestrator: {
+    run: (action) => ipcRenderer.invoke(IPC_CHANNELS.ORCHESTRATOR_RUN, action),
+  },
+
   voice: {
     status: () => ipcRenderer.invoke(IPC_CHANNELS.VOICE_STATUS),
     install: (request) => ipcRenderer.invoke(IPC_CHANNELS.VOICE_INSTALL, request),
@@ -638,10 +668,20 @@ const api: PiDesktopAPI = {
     status: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONVEYOR_STATUS),
     generateCommitMessage: (request) => ipcRenderer.invoke(IPC_CHANNELS.GIT_COMMIT_MESSAGE_GENERATE, request),
     localBranches: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_LOCAL_BRANCHES),
+    remoteBranches: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_REMOTE_BRANCHES),
     switchBranch: (workspaceId, branch) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SWITCH_BRANCH, workspaceId, branch),
+    switchRemote: (workspaceId, branch) => ipcRenderer.invoke(IPC_CHANNELS.GIT_SWITCH_REMOTE, workspaceId, branch),
     createBranch: (workspaceId, name) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CREATE_BRANCH, workspaceId, name),
     commit: (options) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONVEYOR_COMMIT, options),
+    stage: (paths) => ipcRenderer.invoke(IPC_CHANNELS.GIT_STAGE, paths),
+    unstage: (paths) => ipcRenderer.invoke(IPC_CHANNELS.GIT_UNSTAGE, paths),
+    pull: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_PULL),
     push: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONVEYOR_PUSH),
+    merge: (branch) => ipcRenderer.invoke(IPC_CHANNELS.GIT_MERGE, branch),
+    clone: (url, parentDir) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CLONE, url, parentDir),
+    conflicts: () => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONFLICTS),
+    resolveConflict: (path, side) => ipcRenderer.invoke(IPC_CHANNELS.GIT_RESOLVE_CONFLICT, path, side),
+    finishMerge: (message) => ipcRenderer.invoke(IPC_CHANNELS.GIT_FINISH_MERGE, message),
     createPullRequest: (options) => ipcRenderer.invoke(IPC_CHANNELS.GIT_CONVEYOR_CREATE_PR, options),
   },
 
@@ -659,6 +699,10 @@ const api: PiDesktopAPI = {
     read: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ, path),
     readAttachment: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_READ_ATTACHMENT, path),
     write: (path, content) => ipcRenderer.invoke(IPC_CHANNELS.FILE_WRITE, path, content),
+    mkdir: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_MKDIR, path),
+    remove: (path) => ipcRenderer.invoke(IPC_CHANNELS.FILE_REMOVE, path),
+    move: (fromPath, toPath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_MOVE, fromPath, toPath),
+    copy: (fromPath, toPath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_COPY, fromPath, toPath),
     getDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_DIFF, filePath),
     getStagedDiff: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.FILE_STAGED_DIFF, filePath),
     discardDiff: (workspaceId, patches) => ipcRenderer.invoke(IPC_CHANNELS.FILE_DISCARD_DIFF, workspaceId, patches),
@@ -700,15 +744,19 @@ const api: PiDesktopAPI = {
     get: () => ipcRenderer.invoke(IPC_CHANNELS.DIAGNOSTICS_GET),
   },
 
+  phone: {
+    invite: () => ipcRenderer.invoke(IPC_CHANNELS.PHONE_INVITE),
+  },
+
   updates: {
     check: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK),
   },
 
   terminal: {
     start: (workspaceId, options) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_START, workspaceId, options),
-    input: (workspaceId, data) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_INPUT, workspaceId, data),
-    resize: (workspaceId, cols, rows) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_RESIZE, workspaceId, { cols, rows }),
-    stop: (workspaceId) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_STOP, workspaceId),
+    input: (workspaceId, data, sessionId) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_INPUT, workspaceId, data, sessionId),
+    resize: (workspaceId, cols, rows, sessionId) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_RESIZE, workspaceId, { cols, rows }, sessionId),
+    stop: (workspaceId, sessionId) => ipcRenderer.invoke(IPC_CHANNELS.TERMINAL_STOP, workspaceId, sessionId),
     onData: (callback) => {
       const handler = (_event: Electron.IpcRendererEvent, data: TerminalDataEvent) => callback(data)
       ipcRenderer.on(IPC_CHANNELS.EVENT_TERMINAL_DATA, handler)

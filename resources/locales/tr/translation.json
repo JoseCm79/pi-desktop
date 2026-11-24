@@ -1711,7 +1711,10 @@
     "waitingOnPromptElsewhere": "{{agent}} başka bir çalışma alanında bir istem için bekliyor; yanıtlamak için oraya geç",
     "workflowCount_one": "{{count}} iş akışı",
     "workflowCount_other": "{{count}} iş akışı",
-    "workflowsFallback": "iş akışları"
+    "workflowsFallback": "iş akışları",
+    "phone": "Telefon",
+    "phoneCopied": "Bağlantı kopyalandı",
+    "phoneInviteTitle": "Telefon sayfasını başlat ve davet bağlantısını kopyala"
   },
   "store": {
     "confirm": {
@@ -1828,6 +1831,7 @@
       "breeze-dark": "Breeze Dark",
       "breeze-light": "Breeze Light",
       "dark": "Koyu",
+      "soft-dark": "Oscuro suave",
       "gruvbox": "Gruvbox",
       "light": "Açık",
       "nord": "Nord"

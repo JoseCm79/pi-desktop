@@ -1779,7 +1779,10 @@
     "workflowCount_few": "{{count}} процеси",
     "workflowCount_many": "{{count}} процесів",
     "workflowCount_other": "{{count}} процесу",
-    "workflowsFallback": "процеси"
+    "workflowsFallback": "процеси",
+    "phone": "Телефон",
+    "phoneCopied": "Посилання скопійовано",
+    "phoneInviteTitle": "Відкрити сторінку телефона і скопіювати посилання"
   },
   "store": {
     "confirm": {
@@ -1900,6 +1903,7 @@
       "breeze-dark": "Breeze Dark",
       "breeze-light": "Breeze Light",
       "dark": "Темна",
+      "soft-dark": "Oscuro suave",
       "gruvbox": "Gruvbox",
       "light": "Світла",
       "nord": "Nord"

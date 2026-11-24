@@ -80,6 +80,7 @@ export const IPC_CHANNELS = {
   UI_PENDING_FLUSH: 'ui:pending-flush',
   UI_PENDING_GET: 'ui:pending-get',
   UI_EDITOR_DIRTY_SET: 'ui:editor-dirty-set',
+  PHONE_INVITE: 'phone:invite',
 
   // System
   SYSTEM_OPEN_DIALOG: 'system:open-dialog',
@@ -163,6 +164,10 @@ export const IPC_CHANNELS = {
   FILE_READ: 'file:read',
   FILE_READ_ATTACHMENT: 'file:read-attachment',
   FILE_WRITE: 'file:write',
+  FILE_MKDIR: 'file:mkdir',
+  FILE_REMOVE: 'file:remove',
+  FILE_MOVE: 'file:move',
+  FILE_COPY: 'file:copy',
   FILE_DIFF: 'file:diff',
   FILE_STAGED_DIFF: 'file:staged-diff',
   FILE_DISCARD_DIFF: 'file:discard-diff',
@@ -177,6 +182,16 @@ export const IPC_CHANNELS = {
   GIT_CREATE_BRANCH: 'git:create-branch',
   GIT_CONVEYOR_COMMIT: 'git:conveyor-commit',
   GIT_CONVEYOR_PUSH: 'git:conveyor-push',
+  GIT_STAGE: 'git:stage',
+  GIT_UNSTAGE: 'git:unstage',
+  GIT_PULL: 'git:pull',
+  GIT_REMOTE_BRANCHES: 'git:remote-branches',
+  GIT_SWITCH_REMOTE: 'git:switch-remote',
+  GIT_MERGE: 'git:merge',
+  GIT_CLONE: 'git:clone',
+  GIT_CONFLICTS: 'git:conflicts',
+  GIT_RESOLVE_CONFLICT: 'git:resolve-conflict',
+  GIT_FINISH_MERGE: 'git:finish-merge',
   GIT_CONVEYOR_CREATE_PR: 'git:conveyor-create-pr',
 
   // Terminal
@@ -201,6 +216,8 @@ export const IPC_CHANNELS = {
   NOTES_CREATE: 'notes:create',
   NOTES_UPDATE: 'notes:update',
   NOTES_REMOVE: 'notes:remove',
+
+  ORCHESTRATOR_RUN: 'orchestrator:run',
 
   // Themes (user-created theme storage)
   THEMES_LIST: 'themes:list',
@@ -315,6 +332,17 @@ export interface SessionLaunchTaskOptions {
 
 /** A branch switch or creation lands with the new status, or is refused with a reason for the user. */
 export type GitBranchSwitchResult = { ok: true; status: GitConveyorStatus } | { ok: false; error: string }
+
+/** A merge that stopped for conflicts. `paths` is empty once every file is marked resolved. */
+export interface GitMergeConflicts {
+  merging: boolean
+  paths: string[]
+  /** Git's merge message, with comment lines removed. Empty when no merge is open. */
+  message: string
+}
+
+/** Which side of a conflict replaces the file. Current is the branch you are on. */
+export type GitConflictSide = 'current' | 'incoming'
 
 export interface GitConveyorStatus {
   branch: string | null
@@ -433,25 +461,36 @@ export interface PiStartOptions {
 
 // ─── Terminal Types ─────────────────────────────────────────────────────────
 
+export type TerminalShell = 'powershell' | 'cmd'
+
 export interface TerminalStartOptions {
   cwd?: string
   cols?: number
   rows?: number
+  /** Windows shell to spawn. Absent starts PowerShell. */
+  shell?: TerminalShell
+  /** Spawn another shell instead of returning the workspace's current one. */
+  newSession?: boolean
+  /** Id used when this call creates a session. Ignored when an existing session is reused. */
+  sessionId?: string
 }
 
 export interface TerminalStartResult {
   pid: number
   shell: string
   cwd: string
+  sessionId: string
 }
 
 export interface TerminalDataEvent {
   workspaceId: string
+  sessionId: string
   data: string
 }
 
 export interface TerminalExitEvent {
   workspaceId: string
+  sessionId: string
   exitCode: number
   signal?: number
 }
@@ -1489,6 +1528,18 @@ export interface WorkspaceRemoveResult {
   worktreeRemoved?: boolean
   /** Managed worktrees kept on disk because they still hold changes. */
   preservedWorktreePaths?: string[]
+}
+
+export type OrchestratorAction =
+  | 'cloop-status'
+  | 'cloop-tabs'
+  | 'cloop-open'
+  | 'cloop-stop'
+  | 'herdr-tabs'
+
+export interface OrchestratorResult {
+  ok: boolean
+  output: string
 }
 
 export interface Workspace {
