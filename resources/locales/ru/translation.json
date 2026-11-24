@@ -438,6 +438,14 @@
       "working": "в работе…"
     }
   },
+  "grill": {
+    "another": "Ещё вопрос",
+    "ask": "Grill",
+    "confirm": "Подтвердить",
+    "idea": "Опишите идею одним предложением…",
+    "invalid": "Интервью grill не продолжилось. Проверьте модель grill в настройках.",
+    "recommended": "Рекомендуется"
+  },
   "customModels": {
     "addModelButton": "Добавить модель",
     "addProviderButton": "Добавить провайдера",
