@@ -618,24 +618,17 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(env.PATH, 'x')
   })
 
-  test('buildPiRunEnv marks grill-capable Pi Desktop runs', () => {
-    assert.equal(buildPiRunEnv(true, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
-    assert.equal(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
-  })
-
-  test('buildPiRunEnv always merges piDesktopGrillChildEnv', () => {
+  test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
+    for (const needsShell of [false, true] as const) {
+      assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(needsShell, {})), true)
+      assert.equal(buildPiRunEnv(needsShell, { FOO: 'bar' }).PI_DESKTOP_GRILL, PI_DESKTOP_GRILL_VALUE)
+    }
     const env = buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0', OTHER: 'x' })
     for (const [key, value] of Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG)) {
       assert.equal(env[key], value)
     }
     assert.equal(env.OTHER, 'x')
     assert.deepEqual(piDesktopGrillChildEnv(), PI_DESKTOP_GRILL_CHILD_FLAG)
-  })
-
-  test('buildPiRunEnv env passes piDesktopGrillRpc contract', () => {
-    for (const needsShell of [false, true] as const) {
-      assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(needsShell, {})), true)
-    }
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { PATH: 'x' })), true)
     assert.equal(matchesPiDesktopGrillChildFlag(buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0' })), true)
     assert.equal(matchesPiDesktopGrillChildFlag(piDesktopGrillChildEnv()), true)
