@@ -643,7 +643,7 @@ export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
 
 /**
  * Same contract as pi-grill `matchesPiDesktopGrillChildEnv` / `piDesktopGrillRpc()`.
- * Unrelated keys in `env` are ignored; only {@link PI_DESKTOP_GRILL_CHILD_ENV} must match.
+ * Extra keys in `env` are ignored; every {@link PI_DESKTOP_GRILL_CHILD_ENV} entry must match exactly.
  */
 export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
   // Only the exact token `1` enables RPC (not `-1`, `01`, `true`, padded variants).
