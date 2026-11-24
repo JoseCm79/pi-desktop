@@ -648,6 +648,7 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
  *
  * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}.
  * Pi Desktop RPC must pass `/grill <idea>`; pi-grill throws when args are empty without TUI input.
+ * Also enables headless `grill_ask` when {@link PI_DESKTOP_GRILL_ENV} is set on the child.
  */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
