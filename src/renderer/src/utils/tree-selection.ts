@@ -197,3 +197,18 @@ export function nameSelectionEnd(name: string, directory: boolean): number {
   const dot = name.lastIndexOf('.')
   return dot > 0 ? dot : name.length
 }
+
+/** Stable context-menu id order for the file tree. */
+export const TREE_MENU_IDS = [
+  'new-file',
+  'new-folder',
+  'cut',
+  'copy',
+  'paste',
+  'copy-path',
+  'copy-relative-path',
+  'rename',
+  'delete',
+] as const
+
+export type TreeMenuId = (typeof TREE_MENU_IDS)[number]
