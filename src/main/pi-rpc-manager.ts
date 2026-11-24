@@ -632,7 +632,10 @@ export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
   return { ...PI_DESKTOP_GRILL_CHILD_FLAG }
 }
 
-/** Same contract as pi-grill `matchesPiDesktopGrillChildEnv` / `piDesktopGrillRpc()`. */
+/**
+ * Same contract as pi-grill `matchesPiDesktopGrillChildEnv` / `piDesktopGrillRpc()`.
+ * Unrelated keys in `env` are ignored; only {@link PI_DESKTOP_GRILL_CHILD_FLAG} must match.
+ */
 export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean {
   return Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG).every(([key, value]) => env[key] === value)
 }
