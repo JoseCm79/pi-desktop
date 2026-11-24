@@ -667,6 +667,7 @@ describe('Pi Desktop grill RPC env', () => {
     const grillRpcDisabled: NodeJS.ProcessEnv[] = [
       {},
       { [PI_DESKTOP_GRILL_ENV]: '0' },
+      { [PI_DESKTOP_GRILL_ENV]: 'true' },
       { [PI_DESKTOP_GRILL_ENV]: '1 ' },
       { [PI_DESKTOP_GRILL_ENV]: undefined },
       { [PI_DESKTOP_GRILL_ENV]: '' },
