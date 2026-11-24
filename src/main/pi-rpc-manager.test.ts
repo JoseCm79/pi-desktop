@@ -623,12 +623,12 @@ describe('Pi Desktop grill RPC env', () => {
   })
 
   test('buildPiRunEnv always merges piDesktopGrillChildEnv', () => {
-    const flag = piDesktopGrillChildEnv()
     const env = buildPiRunEnv(false, { [PI_DESKTOP_GRILL_ENV]: '0', OTHER: 'x' })
-    for (const [key, value] of Object.entries(flag)) {
+    for (const [key, value] of Object.entries(PI_DESKTOP_GRILL_CHILD_FLAG)) {
       assert.equal(env[key], value)
     }
     assert.equal(env.OTHER, 'x')
+    assert.deepEqual(piDesktopGrillChildEnv(), PI_DESKTOP_GRILL_CHILD_FLAG)
   })
 })
 
