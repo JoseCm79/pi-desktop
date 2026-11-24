@@ -10,6 +10,7 @@ import {
   buildPiRunEnv,
   PI_DESKTOP_GRILL_ENV,
   PI_DESKTOP_GRILL_VALUE,
+  PI_DESKTOP_GRILL_CHILD_FLAG,
   piDesktopGrillChildEnv,
   detectPiInstallations,
   findNodeBinary,
@@ -605,7 +606,8 @@ describe('Pi Desktop grill RPC env', () => {
     assert.equal(PI_DESKTOP_GRILL_ENV, 'PI_DESKTOP_GRILL')
     assert.equal(PI_DESKTOP_GRILL_VALUE, '1')
     const contract: PiDesktopGrillChildEnv = piDesktopGrillChildEnv()
-    assert.deepEqual(contract, { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
+    assert.deepEqual(PI_DESKTOP_GRILL_CHILD_FLAG, { PI_DESKTOP_GRILL: PI_DESKTOP_GRILL_VALUE })
+    assert.deepEqual(contract, PI_DESKTOP_GRILL_CHILD_FLAG)
   })
 
   test('buildPiRunEnv(false,{PATH:\'x\'}) sets PI_DESKTOP_GRILL to 1', () => {

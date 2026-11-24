@@ -622,9 +622,14 @@ export const PI_DESKTOP_GRILL_VALUE = '1'
 /** Shape of {@link piDesktopGrillChildEnv} — must stay aligned with pi-grill `piDesktopGrillRpc()`. */
 export type PiDesktopGrillChildEnv = { [PI_DESKTOP_GRILL_ENV]: typeof PI_DESKTOP_GRILL_VALUE }
 
+/** Must match pi-grill `PI_DESKTOP_GRILL_CHILD_ENV`. */
+export const PI_DESKTOP_GRILL_CHILD_FLAG = {
+  [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE,
+} satisfies PiDesktopGrillChildEnv
+
 /** Single key/value pair pi-grill checks in `piDesktopGrillRpc()`. */
 export function piDesktopGrillChildEnv(): PiDesktopGrillChildEnv {
-  return { [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE }
+  return { ...PI_DESKTOP_GRILL_CHILD_FLAG }
 }
 
 /**
