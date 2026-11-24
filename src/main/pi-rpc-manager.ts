@@ -651,6 +651,11 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
 /** pi-grill name for {@link matchesPiDesktopGrillChildFlag}. */
 export const matchesPiDesktopGrillChildEnv = matchesPiDesktopGrillChildFlag
 
+/** pi-grill `piDesktopGrillRpc()` for a child env object (e.g. {@link buildPiRunEnv} output). */
+export function piDesktopGrillRpcEnabled(env: NodeJS.ProcessEnv): boolean {
+  return matchesPiDesktopGrillChildEnv(env)
+}
+
 /**
  * Environment for one Pi or OMP run: merges `~/.pi/.env`, `base`, then
  * {@link PI_DESKTOP_GRILL_CHILD_FLAG} last so callers cannot disable grill RPC.

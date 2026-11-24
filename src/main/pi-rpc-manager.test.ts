@@ -16,6 +16,7 @@ import {
   matchesPiDesktopGrillChildFlag,
   matchesPiDesktopGrillChildEnv,
   piDesktopGrillChildEnv,
+  piDesktopGrillRpcEnabled,
   detectPiInstallations,
   findNodeBinary,
   PiRpcManager,
@@ -638,6 +639,12 @@ describe('Pi Desktop grill RPC env', () => {
       const slice = Object.fromEntries(Object.keys(PI_DESKTOP_GRILL_CHILD_FLAG).map((key) => [key, env[key]]))
       assert.deepEqual(slice, piDesktopGrillChildEnv())
     }
+  })
+
+  test('piDesktopGrillRpcEnabled matches buildPiRunEnv child env', () => {
+    const env = buildPiRunEnv(false, { PATH: 'x' })
+    assert.equal(piDesktopGrillRpcEnabled(env), true)
+    assert.equal(piDesktopGrillRpcEnabled({}), false)
   })
 
   test('buildPiRunEnv(false,{PATH:\'x\'}) sets PI_DESKTOP_GRILL to 1', () => {
