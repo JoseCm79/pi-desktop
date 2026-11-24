@@ -408,14 +408,6 @@
       "working": "工作中…"
     }
   },
-  "grill": {
-    "another": "继续提问",
-    "ask": "Grill",
-    "confirm": "确认",
-    "idea": "用一句话描述你的想法…",
-    "invalid": "Grill 访谈无法继续。请在设置中检查 Grill 模型。",
-    "recommended": "推荐"
-  },
   "customModels": {
     "addModelButton": "添加模型",
     "addProviderButton": "添加提供商",

@@ -450,14 +450,6 @@
       "working": "working…"
     }
   },
-  "grill": {
-    "another": "Keep asking",
-    "ask": "Grill",
-    "confirm": "Confirm",
-    "idea": "Describe the idea in a sentence…",
-    "invalid": "The grill interview could not continue. Check the grill model in Settings.",
-    "recommended": "Recommended"
-  },
   "customModels": {
     "addModelButton": "Add model",
     "addProviderButton": "Add provider",

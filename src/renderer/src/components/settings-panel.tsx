@@ -16,9 +16,7 @@ import type {
   PermissionRulesScope,
   PermissionRulesWorkspaceStatus,
   I18nEnvironment,
-  type ModelInfo,
 } from '../../../shared/ipc-contracts'
-import { grillModelFromSettings } from '../../../shared/grill-model'
 import type { ThemeFile } from '../../../shared/theme/theme-file'
 import { VoiceSettings } from './voice-settings'
 import { ShortcutSettings } from './shortcut-settings'
@@ -1237,10 +1235,6 @@ export function SettingsPanel(): React.JSX.Element {
           )}
         </SettingsSection>
 
-        <SettingsSection title="Modelo de grill">
-          <GrillModelPicker />
-        </SettingsSection>
-
         {/* Custom Models */}
         <SettingsSection title={t('settings.sections.customModels')}>
           <CustomModelsEditor />
@@ -1318,82 +1312,6 @@ export function SettingsPanel(): React.JSX.Element {
 }
 
 // ─── Components ──────────────────────────────────────────────────────────────
-
-function grillModelOptionValue(provider: string, modelId: string): string {
-  return `${provider}\u0000${modelId}`
-}
-
-function parseGrillModelOptionValue(value: string): { provider: string; modelId: string } | null {
-  const index = value.indexOf('\u0000')
-  if (index < 0) return null
-  const provider = value.slice(0, index)
-  const modelId = value.slice(index + 1)
-  if (!provider || !modelId) return null
-  return { provider, modelId }
-}
-
-function readGrillModelSetting(settings: AppSettings | null): unknown {
-  if (!settings || !('grillModel' in settings)) return undefined
-  return (settings as AppSettings & { grillModel?: unknown }).grillModel
-}
-
-function GrillModelPicker(): React.JSX.Element {
-  const settings = useAppStore((state) => state.settings)
-  const loadSettings = useAppStore((state) => state.loadSettings)
-  const listModels = useAppStore((state) => state.listModels)
-  const sessionState = useAppStore((state) => state.sessionState)
-  const [models, setModels] = useState<ModelInfo[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    let cancelled = false
-    void listModels()
-      .then((available) => {
-        if (!cancelled) setModels(available)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [listModels])
-
-  const saved = grillModelFromSettings({ grillModel: readGrillModelSetting(settings) })
-  const chatModel = sessionState?.model
-  const selectedValue = saved
-    ? grillModelOptionValue(saved.provider, saved.modelId)
-    : chatModel
-      ? grillModelOptionValue(chatModel.provider, chatModel.id)
-      : ''
-
-  const persist = async (value: string): Promise<void> => {
-    const parsed = parseGrillModelOptionValue(value)
-    if (!parsed) return
-    const model = grillModelFromSettings({ grillModel: parsed })
-    if (!model) return
-    await window.piDesktop.settings.save({ grillModel: model } as Partial<AppSettings>)
-    await loadSettings()
-  }
-
-  return (
-    <SettingsRow
-      label="Modelo de grill"
-      description="Solo entrevista grill; no cambia el modelo del chat de programación."
-    >
-      <SelectField value={selectedValue} onChange={(value) => void persist(value)}>
-        <option value="" disabled={loading}>
-          {loading ? '…' : 'Elegir modelo'}
-        </option>
-        {models.map((model) => (
-          <option key={`${model.provider}/${model.id}`} value={grillModelOptionValue(model.provider, model.id)}>
-            {model.provider}/{model.name}
-          </option>
-        ))}
-      </SelectField>
-    </SettingsRow>
-  )
-}
 
 function SettingsSection({
   title,

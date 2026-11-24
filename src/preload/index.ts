@@ -93,8 +93,6 @@ import type {
   I18nEnvironment,
   OrchestratorAction,
   OrchestratorResult,
-  GrillAnswerRequest,
-  GrillIpcTurn,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
@@ -264,12 +262,6 @@ interface PiDesktopAPI {
     runConsultants(payload: CouncilRunRequest): Promise<CouncilRunResult>
     arbiter(payload: CouncilArbiterRequest): Promise<CouncilArbiterResult>
     onProgress(callback: (event: CouncilProgressEvent) => void): () => void
-  }
-
-  grill: {
-    start(idea: string): Promise<GrillIpcTurn>
-    answer(questionId: string, optionId: string): Promise<GrillIpcTurn>
-    confirm(): Promise<GrillIpcTurn>
   }
 
   orchestrator: {
@@ -618,13 +610,6 @@ const api: PiDesktopAPI = {
       ipcRenderer.on(IPC_CHANNELS.EVENT_COUNCIL_PROGRESS, handler)
       return () => ipcRenderer.removeListener(IPC_CHANNELS.EVENT_COUNCIL_PROGRESS, handler)
     },
-  },
-
-  grill: {
-    start: (idea) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_START, idea),
-    answer: (questionId, optionId) =>
-      ipcRenderer.invoke(IPC_CHANNELS.GRILL_ANSWER, { questionId, optionId } satisfies GrillAnswerRequest),
-    confirm: () => ipcRenderer.invoke(IPC_CHANNELS.GRILL_CONFIRM),
   },
 
   orchestrator: {
