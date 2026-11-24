@@ -13,6 +13,7 @@ import {
   pasteOps,
   rangeBetween,
   selectionRoots,
+  TREE_MENU_IDS,
   uniqueCopyName,
 } from './tree-selection'
 
@@ -109,6 +110,29 @@ test('arrow right expands a closed folder or selects its first child', () => {
 
 test('arrow down at the last visible row is a no-op', () => {
   assert.deepEqual(arrowAction('ArrowDown', arrowCtx('readme.md')), { kind: 'none' })
+})
+
+test('TREE_MENU_IDS follows the explorer context-menu order', () => {
+  assert.deepEqual([...TREE_MENU_IDS], [
+    'new-file',
+    'new-folder',
+    'cut',
+    'copy',
+    'paste',
+    'copy-path',
+    'copy-relative-path',
+    'rename',
+    'delete',
+  ])
+})
+
+test('file-tree.tsx wires clipboard, rename input, and drops without window.prompt', () => {
+  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../components/file-tree.tsx'), 'utf8')
+  assert.doesNotMatch(source, /window\.prompt/)
+  assert.match(source, /clipboardFrom\('cut'/)
+  assert.match(source, /TreeNameInput/)
+  assert.match(source, /performDrop/)
+  assert.match(source, /TREE_MENU_IDS\.map/)
 })
 
 test('nameSelectionEnd highlights file stems but keeps dotfiles and folders whole', () => {

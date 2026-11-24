@@ -3,7 +3,23 @@ import { useTranslation } from 'react-i18next'
 import { useAppStore } from '../store'
 import { useChatVisible } from '../hooks'
 import { isHomeWorkspace, useHomePath } from '../utils/home-workspace'
-import { baseName, isInside, isSafeEntryName, joinRel, parentDir, rangeBetween, selectionRoots, uniqueCopyName } from '../utils/tree-selection'
+import {
+  arrowAction,
+  baseName,
+  clipboardFrom,
+  isInside,
+  isSafeEntryName,
+  joinRel,
+  nameSelectionEnd,
+  parentDir,
+  pasteOps,
+  rangeBetween,
+  selectionRoots,
+  TREE_MENU_IDS,
+  type ArrowKey,
+  type ClipboardState,
+} from '../utils/tree-selection'
+import { TreeNameInput } from './tree-name-input'
 import { useContextMenu } from './context-menu'
 import { createDebouncedBuffer } from '../utils/debounced-buffer'
 import { createStaleGuard } from '../utils/stale-guard'
@@ -29,6 +45,7 @@ import {
   Pencil,
   Copy,
   ClipboardPaste,
+  Scissors,
   Trash2,
   GitBranch,
   Loader2,
@@ -97,6 +114,11 @@ function alertError(error: unknown): void {
   window.alert(error instanceof Error ? error.message : String(error))
 }
 
+type NameEditState =
+  | { kind: 'root'; entryKind: 'file' | 'folder' }
+  | { kind: 'create'; dir: string; entryKind: 'file' | 'folder' }
+  | { kind: 'rename'; path: string; directory: boolean; initial: string }
+
 export function FileTree(): React.JSX.Element {
   const { t } = useTranslation()
   const [tree, setTree] = useState<FileTreeNode | null>(null)
@@ -107,8 +129,10 @@ export function FileTree(): React.JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const anchor = useRef<string | null>(null)
-  const clipboard = useRef<string[] | null>(null)
+  const [clipboard, setClipboard] = useState<ClipboardState | null>(null)
   const dragging = useRef<string[]>([])
+  const dragCopies = useRef(false)
+  const [nameEdit, setNameEdit] = useState<NameEditState | null>(null)
   const { show: showContextMenu, ContextMenuComponent } = useContextMenu()
   const [pathExists, setPathExists] = useState(true)
   const activeWorkspace = useAppStore((state) => state.activeWorkspace)
@@ -165,7 +189,7 @@ export function FileTree(): React.JSX.Element {
     // The highlight belongs to the previous workspace's tree.
     setSelected(new Set())
     anchor.current = null
-    clipboard.current = null
+    setClipboard(null)
     // Wait until the home path is known, then refuse to walk the profile folder.
     if (homePath === null) return
     if (homeTreeOff) {
@@ -250,68 +274,120 @@ export function FileTree(): React.JSX.Element {
     })
   }, [activeWorkspace])
 
-  const createEntry = useCallback(async (kind: 'file' | 'folder'): Promise<void> => {
-    const raw = window.prompt(t(kind === 'file' ? 'files.tree.newFilePrompt' : 'files.tree.newFolderPrompt'))
-    const name = raw?.trim().replace(/^[\\/]+|[\\/]+$/g, '') ?? ''
-    if (!name || name.split(/[\\/]/).some((part) => part === '' || part === '.' || part === '..')) {
-      if (raw !== null) window.alert(t('files.tree.invalidName'))
+  const createEntry = useCallback((kind: 'file' | 'folder'): void => {
+    setNameEdit({ kind: 'root', entryKind: kind })
+  }, [])
+
+  const createIn = useCallback((dir: string, kind: 'file' | 'folder') => {
+    if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
+    setNameEdit({ kind: 'create', dir, entryKind: kind })
+  }, [])
+
+  const startRename = useCallback((relativePath: string) => {
+    const directory = findNode(tree?.children, relativePath)?.type === 'directory'
+    setNameEdit({
+      kind: 'rename',
+      path: norm(relativePath),
+      directory: directory ?? false,
+      initial: baseName(relativePath),
+    })
+  }, [tree?.children])
+
+  const commitName = useCallback(async (raw: string) => {
+    const name = raw.trim()
+    const edit = nameEdit
+    if (!edit) return
+    if (!isSafeEntryName(name)) {
+      window.alert(t('files.tree.invalidName'))
       return
     }
+    const finish = (): void => setNameEdit(null)
     try {
-      if (kind === 'folder') await window.piDesktop.files.mkdir(name)
-      else {
-        const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'))
-        if (slash > 0) await window.piDesktop.files.mkdir(name.slice(0, slash))
-        await window.piDesktop.files.write(name, '')
+      if (edit.kind === 'root') {
+        if (edit.entryKind === 'folder') await window.piDesktop.files.mkdir(name)
+        else {
+          const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'))
+          if (slash > 0) await window.piDesktop.files.mkdir(name.slice(0, slash))
+          await window.piDesktop.files.write(name, '')
+        }
+        finish()
+        await loadTree(false)
+        return
       }
-      await loadTree(false)
-    } catch (error) {
-      alertError(error)
-    }
-  }, [loadTree, t])
-
-  const createIn = useCallback(async (dir: string, kind: 'file' | 'folder') => {
-    const raw = window.prompt(t('files.tree.namePrompt'))
-    if (raw === null) return
-    const name = raw.trim()
-    if (!isSafeEntryName(name)) {
-      window.alert(t('files.tree.invalidName'))
-      return
-    }
-    const rel = joinRel(dir, name)
-    try {
-      if (kind === 'folder') await window.piDesktop.files.mkdir(rel)
-      else await window.piDesktop.files.write(rel, '')
-      if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
-      setSelected(new Set([rel]))
-      anchor.current = rel
-      await loadTree(false)
-    } catch (error) {
-      alertError(error)
-    }
-  }, [loadTree, t])
-
-  const renamePath = useCallback(async (relativePath: string) => {
-    const current = baseName(relativePath)
-    const raw = window.prompt(t('files.tree.renamePrompt'), current)
-    if (raw === null) return
-    const name = raw.trim()
-    if (!isSafeEntryName(name)) {
-      window.alert(t('files.tree.invalidName'))
-      return
-    }
-    if (name === current) return
-    const dest = joinRel(parentDir(relativePath), name)
-    try {
-      await window.piDesktop.files.move(relativePath, dest)
-      followPreview(norm(relativePath), dest)
+      if (edit.kind === 'create') {
+        const rel = joinRel(edit.dir, name)
+        if (edit.entryKind === 'folder') await window.piDesktop.files.mkdir(rel)
+        else await window.piDesktop.files.write(rel, '')
+        finish()
+        setSelected(new Set([rel]))
+        anchor.current = rel
+        await loadTree(false)
+        return
+      }
+      if (name === edit.initial) {
+        finish()
+        return
+      }
+      const dest = joinRel(parentDir(edit.path), name)
+      await window.piDesktop.files.move(edit.path, dest)
+      followPreview(edit.path, dest)
+      finish()
       setSelected(new Set([dest]))
       anchor.current = dest
       await loadTree(false)
     } catch (error) {
       alertError(error)
     }
-  }, [followPreview, loadTree, t])
+  }, [followPreview, loadTree, nameEdit, t])
+
+  const isDirectoryPath = useCallback(
+    (src: string) => findNode(tree?.children, src)?.type === 'directory',
+    [tree?.children]
+  )
+
+  const applyPaste = useCallback(async (dir: string, clip: ClipboardState) => {
+    const taken = namesIn(tree?.children, dir)
+    const ops = pasteOps(clip, dir, taken, isDirectoryPath)
+    const nextSelected: string[] = []
+    for (const op of ops) {
+      if (clip.mode === 'cut') {
+        await window.piDesktop.files.move(op.from, op.to)
+        followPreview(op.from, op.to)
+      } else {
+        await window.piDesktop.files.copy(op.from, op.to)
+      }
+      nextSelected.push(op.to)
+    }
+    if (clip.mode === 'cut') setClipboard(null)
+    if (nextSelected.length > 0) {
+      setSelected(new Set(nextSelected))
+      anchor.current = nextSelected[0] ?? null
+    }
+    if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
+    await loadTree(false)
+  }, [followPreview, isDirectoryPath, loadTree, tree?.children])
+
+  const pasteInto = useCallback(async (dir: string) => {
+    if (!clipboard?.paths.length) return
+    try {
+      await applyPaste(dir, clipboard)
+    } catch (error) {
+      alertError(error)
+      await loadTree(false)
+    }
+  }, [applyPaste, clipboard, loadTree])
+
+  const copyInto = useCallback(async (sources: readonly string[], dir: string) => {
+    const clip = clipboardFrom('copy', sources)
+    try {
+      await applyPaste(dir, clip)
+    } catch (error) {
+      alertError(error)
+      await loadTree(false)
+    }
+  }, [applyPaste, loadTree])
+
+  const cancelName = useCallback(() => setNameEdit(null), [])
 
   const deletePaths = useCallback(async (paths: readonly string[]) => {
     const roots = selectionRoots(paths)
@@ -329,26 +405,6 @@ export function FileTree(): React.JSX.Element {
       await loadTree(false)
     }
   }, [followPreview, loadTree, t])
-
-  const pasteInto = useCallback(async (dir: string) => {
-    const items = clipboard.current
-    if (!items?.length) return
-    const taken = namesIn(tree?.children, dir)
-    try {
-      for (const src of selectionRoots(items)) {
-        const directory = findNode(tree?.children, src)?.type === 'directory'
-        if (directory && isInside(src, dir)) throw new Error(t('files.tree.cannotMoveIntoItself'))
-        const name = uniqueCopyName(baseName(src), taken, directory)
-        taken.push(name)
-        await window.piDesktop.files.copy(src, joinRel(dir, name))
-      }
-      if (dir) setExpanded((prev) => new Set(prev).add(norm(dir)))
-      await loadTree(false)
-    } catch (error) {
-      alertError(error)
-      await loadTree(false)
-    }
-  }, [loadTree, t, tree])
 
   const moveInto = useCallback(async (sources: readonly string[], dir: string) => {
     const roots = selectionRoots(sources)
@@ -376,6 +432,30 @@ export function FileTree(): React.JSX.Element {
     }
   }, [followPreview, loadTree, t])
 
+  const performDrop = useCallback(
+    (dir: string) => {
+      setDropTarget(null)
+      if (dragCopies.current) void copyInto(dragging.current, dir)
+      else void moveInto(dragging.current, dir)
+    },
+    [copyInto, moveInto],
+  )
+
+  const toggleExpand = useCallback((path: string, open?: boolean) => {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      const shouldOpen = open ?? !next.has(path)
+      if (shouldOpen) next.add(path)
+      else next.delete(path)
+      return next
+    })
+  }, [])
+
+  const cutPaths = useMemo(() => {
+    if (clipboard?.mode !== 'cut') return new Set<string>()
+    return new Set(clipboard.paths.map((path) => norm(path)))
+  }, [clipboard])
+
   const onSelect = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
     const path = norm(node.relativePath)
     if (event.shiftKey && anchor.current) {
@@ -395,12 +475,6 @@ export function FileTree(): React.JSX.Element {
     if (node.type === 'directory') {
       setSelected(new Set([path]))
       anchor.current = path
-      setExpanded((prev) => {
-        const next = new Set(prev)
-        if (next.has(path)) next.delete(path)
-        else next.add(path)
-        return next
-      })
       return
     }
     void openFile(node)
@@ -408,17 +482,79 @@ export function FileTree(): React.JSX.Element {
 
   const menuFor = useCallback((paths: string[], dir: string) => {
     const one = paths.length === 1
-    return [
-      { id: 'new-file', label: t('files.tree.newFile'), icon: <FilePlus size={14} />, action: () => void createIn(dir, 'file') },
-      { id: 'new-folder', label: t('files.tree.newFolder'), icon: <FolderPlus size={14} />, action: () => void createIn(dir, 'folder') },
-      { id: 'divider-create', label: '', divider: true, action: () => {} },
-      { id: 'rename', label: t('files.tree.rename'), icon: <Pencil size={14} />, shortcut: 'F2', disabled: !one, action: () => void renamePath(paths[0] ?? '') },
-      { id: 'copy', label: t('files.tree.copy'), icon: <Copy size={14} />, shortcut: 'Ctrl+C', disabled: paths.length === 0, action: () => { clipboard.current = selectionRoots(paths) } },
-      { id: 'paste', label: t('files.tree.paste'), icon: <ClipboardPaste size={14} />, shortcut: 'Ctrl+V', disabled: !clipboard.current?.length, action: () => void pasteInto(dir) },
-      { id: 'divider-edit', label: '', divider: true, action: () => {} },
-      { id: 'delete', label: t('files.tree.delete'), icon: <Trash2 size={14} />, shortcut: 'Del', disabled: paths.length === 0, action: () => void deletePaths(paths) },
-    ]
-  }, [createIn, deletePaths, pasteInto, renamePath, t])
+    const absolutePaths = paths
+      .map((relative) => findNode(tree?.children, relative)?.path)
+      .filter((value): value is string => Boolean(value))
+    const items = {
+      'new-file': {
+        id: 'new-file',
+        label: t('files.tree.newFile'),
+        icon: <FilePlus size={14} />,
+        action: () => createIn(dir, 'file'),
+      },
+      'new-folder': {
+        id: 'new-folder',
+        label: t('files.tree.newFolder'),
+        icon: <FolderPlus size={14} />,
+        action: () => createIn(dir, 'folder'),
+      },
+      cut: {
+        id: 'cut',
+        label: t('files.tree.cut'),
+        icon: <Scissors size={14} />,
+        shortcut: 'Ctrl+X',
+        disabled: paths.length === 0,
+        action: () => setClipboard(clipboardFrom('cut', paths)),
+      },
+      copy: {
+        id: 'copy',
+        label: t('files.tree.copy'),
+        icon: <Copy size={14} />,
+        shortcut: 'Ctrl+C',
+        disabled: paths.length === 0,
+        action: () => setClipboard(clipboardFrom('copy', paths)),
+      },
+      paste: {
+        id: 'paste',
+        label: t('files.tree.paste'),
+        icon: <ClipboardPaste size={14} />,
+        shortcut: 'Ctrl+V',
+        disabled: !clipboard?.paths.length,
+        action: () => void pasteInto(dir),
+      },
+      'copy-path': {
+        id: 'copy-path',
+        label: t('files.tree.copyPath'),
+        icon: <Copy size={14} />,
+        disabled: absolutePaths.length === 0,
+        action: () => void navigator.clipboard.writeText(absolutePaths.join('\n')),
+      },
+      'copy-relative-path': {
+        id: 'copy-relative-path',
+        label: t('files.tree.copyRelativePath'),
+        icon: <Copy size={14} />,
+        disabled: paths.length === 0,
+        action: () => void navigator.clipboard.writeText(paths.join('\n')),
+      },
+      rename: {
+        id: 'rename',
+        label: t('files.tree.rename'),
+        icon: <Pencil size={14} />,
+        shortcut: 'F2',
+        disabled: !one,
+        action: () => startRename(paths[0] ?? ''),
+      },
+      delete: {
+        id: 'delete',
+        label: t('files.tree.delete'),
+        icon: <Trash2 size={14} />,
+        shortcut: 'Del',
+        disabled: paths.length === 0,
+        action: () => void deletePaths(paths),
+      },
+    } as const
+    return TREE_MENU_IDS.map((id) => items[id])
+  }, [clipboard, createIn, deletePaths, pasteInto, startRename, t, tree?.children])
 
   const onNodeMenu = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
     const path = norm(node.relativePath)
@@ -439,7 +575,8 @@ export function FileTree(): React.JSX.Element {
       anchor.current = path
     }
     dragging.current = selectionRoots(paths)
-    event.dataTransfer.effectAllowed = 'move'
+    dragCopies.current = event.ctrlKey || event.metaKey
+    event.dataTransfer.effectAllowed = dragCopies.current ? 'copy' : 'move'
     event.dataTransfer.setData('text/plain', dragging.current.join('\n'))
   }, [selected])
 
@@ -449,7 +586,7 @@ export function FileTree(): React.JSX.Element {
     if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]')) return
     if (event.key === 'F2' && selected.size === 1) {
       event.preventDefault()
-      void renamePath([...selected][0])
+      startRename([...selected][0])
       return
     }
     if (event.key === 'Delete' && selected.size > 0) {
@@ -458,16 +595,46 @@ export function FileTree(): React.JSX.Element {
       return
     }
     const key = event.key.toLowerCase()
+    if ((event.ctrlKey || event.metaKey) && key === 'x' && selected.size > 0) {
+      event.preventDefault()
+      setClipboard(clipboardFrom('cut', [...selected]))
+      return
+    }
     if ((event.ctrlKey || event.metaKey) && key === 'c' && selected.size > 0) {
       event.preventDefault()
-      clipboard.current = selectionRoots([...selected])
+      setClipboard(clipboardFrom('copy', [...selected]))
       return
     }
     if ((event.ctrlKey || event.metaKey) && key === 'v') {
       event.preventDefault()
       void pasteInto(destinationDir([...selected], tree?.children))
+      return
     }
-  }, [deletePaths, pasteInto, renamePath, selected, tree])
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault()
+      const visible = visiblePaths(tree?.children, expanded)
+      const focus = selected.size === 1 ? [...selected][0] : null
+      const firstChild = (dir: string) => {
+        const child = findNode(tree?.children, dir)?.children?.[0]
+        return child ? norm(child.relativePath) : null
+      }
+      const action = arrowAction(event.key as ArrowKey, {
+        visible,
+        selected: focus,
+        expanded,
+        isDirectory: isDirectoryPath,
+        firstChild,
+      })
+      if (action.kind === 'select') {
+        setSelected(new Set([action.path]))
+        anchor.current = action.path
+      } else if (action.kind === 'collapse') {
+        toggleExpand(action.path, false)
+      } else if (action.kind === 'expand') {
+        toggleExpand(action.path, true)
+      }
+    }
+  }, [deletePaths, expanded, isDirectoryPath, pasteInto, selected, startRename, toggleExpand, tree?.children])
 
   if (homeTreeOff) {
     return (
@@ -553,10 +720,27 @@ export function FileTree(): React.JSX.Element {
         }}
         onDrop={(event) => {
           event.preventDefault()
-          setDropTarget(null)
-          void moveInto(dragging.current, '')
+          performDrop('')
         }}
       >
+        {nameEdit?.kind === 'root' && (
+          <CreateNameRow
+            depth={0}
+            entryKind={nameEdit.entryKind}
+            label={t('files.tree.nameLabel')}
+            onCommit={(value) => void commitName(value)}
+            onCancel={cancelName}
+          />
+        )}
+        {nameEdit?.kind === 'create' && !nameEdit.dir && (
+          <CreateNameRow
+            depth={0}
+            entryKind={nameEdit.entryKind}
+            label={t('files.tree.nameLabel')}
+            onCommit={(value) => void commitName(value)}
+            onCancel={cancelName}
+          />
+        )}
         {tree.children?.map((child) => (
           <TreeNodeComponent
             key={child.relativePath}
@@ -566,19 +750,51 @@ export function FileTree(): React.JSX.Element {
             selected={selected}
             expanded={expanded}
             dropTarget={dropTarget}
+            cutPaths={cutPaths}
+            nameEdit={nameEdit}
+            nameLabel={t('files.tree.nameLabel')}
+            dragCopies={dragCopies}
             onSelect={onSelect}
             onContextMenu={onNodeMenu}
             onDragStart={onDragStart}
+            onToggleExpand={toggleExpand}
+            onCommitName={(value) => void commitName(value)}
+            onCancelName={cancelName}
             onDragOverPath={setDropTarget}
-            onDropOn={(dir) => {
-              setDropTarget(null)
-              void moveInto(dragging.current, dir)
-            }}
+            onDropOn={performDrop}
             onDragEnd={() => setDropTarget(null)}
           />
         ))}
       </div>
       {ContextMenuComponent}
+    </div>
+  )
+}
+
+function CreateNameRow({
+  depth,
+  entryKind,
+  label,
+  onCommit,
+  onCancel,
+}: {
+  depth: number
+  entryKind: 'file' | 'folder'
+  label: string
+  onCommit: (value: string) => void
+  onCancel: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      className="flex w-full select-none items-center gap-1 py-0.5 px-2 text-sm text-muted"
+      style={{ paddingLeft: `${depth * 12 + 20}px` }}
+    >
+      {entryKind === 'folder' ? (
+        <FolderClosed size={12} className="shrink-0 text-dim" />
+      ) : (
+        <File size={12} className="shrink-0 text-dim" />
+      )}
+      <TreeNameInput initial="" selectEnd={0} label={label} onCommit={onCommit} onCancel={onCancel} />
     </div>
   )
 }
@@ -590,9 +806,16 @@ function TreeNodeComponent({
   selected,
   expanded,
   dropTarget,
+  cutPaths,
+  nameEdit,
+  nameLabel,
+  dragCopies,
   onSelect,
   onContextMenu,
   onDragStart,
+  onToggleExpand,
+  onCommitName,
+  onCancelName,
   onDragOverPath,
   onDropOn,
   onDragEnd,
@@ -603,9 +826,16 @@ function TreeNodeComponent({
   selected: ReadonlySet<string>
   expanded: ReadonlySet<string>
   dropTarget: string | null
+  cutPaths: ReadonlySet<string>
+  nameEdit: NameEditState | null
+  nameLabel: string
+  dragCopies: React.MutableRefObject<boolean>
   onSelect: (node: FileTreeNode, event: React.MouseEvent) => void
   onContextMenu: (node: FileTreeNode, event: React.MouseEvent) => void
   onDragStart: (node: FileTreeNode, event: React.DragEvent) => void
+  onToggleExpand: (path: string, open?: boolean) => void
+  onCommitName: (value: string) => void
+  onCancelName: () => void
   onDragOverPath: (dir: string) => void
   onDropOn: (dir: string) => void
   onDragEnd: () => void
@@ -616,18 +846,19 @@ function TreeNodeComponent({
   const isSelected = selected.has(path)
   const dir = isDir ? path : parentDir(path)
   const status = gitStatus[node.relativePath]
+  const isCut = cutPaths.has(path)
+  const isRenaming = nameEdit?.kind === 'rename' && nameEdit.path === path
+  const createInFolder = nameEdit?.kind === 'create' && norm(nameEdit.dir) === path && isDir
+
   const row = (
-    <button
-      type="button"
+    <div
       draggable
-      onClick={(event) => onSelect(node, event)}
-      onContextMenu={(event) => onContextMenu(node, event)}
       onDragStart={(event) => onDragStart(node, event)}
       onDragEnd={onDragEnd}
       onDragOver={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        event.dataTransfer.dropEffect = 'move'
+        event.dataTransfer.dropEffect = dragCopies.current ? 'copy' : 'move'
         onDragOverPath(dir)
       }}
       onDrop={(event) => {
@@ -636,46 +867,107 @@ function TreeNodeComponent({
         onDropOn(dir)
       }}
       className={clsx(
-        'flex w-full select-none items-center gap-1 py-0.5 px-2 text-sm transition-colors',
+        'flex w-full select-none items-center gap-0.5 py-0.5 px-2 text-sm transition-colors',
         isSelected
           ? 'bg-accent-bg text-accent-fg'
           : 'text-muted hover:bg-surface-hover/50 hover:text-secondary',
         isDir && dropTarget === path && 'ring-1 ring-inset ring-accent-fg',
+        isCut && 'opacity-50',
       )}
-      style={{ paddingLeft: `${depth * 12 + (isDir ? 8 : 20)}px` }}
+      style={{ paddingLeft: `${depth * 12 + 8}px` }}
     >
-      {isDir ? (isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />) : null}
       {isDir ? (
-        isOpen ? <FolderOpen size={12} className="shrink-0 text-accent-fg" /> : <FolderClosed size={12} className="shrink-0 text-dim" />
+        <button
+          type="button"
+          className="shrink-0 rounded p-0.5 hover:bg-surface-hover/80"
+          aria-expanded={isOpen}
+          onClick={(event) => {
+            event.stopPropagation()
+            onToggleExpand(path)
+          }}
+        >
+          {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </button>
       ) : (
-        <File size={12} className="shrink-0 text-dim" />
+        <span className="w-[18px] shrink-0" />
       )}
-      <span className="truncate">{node.name}</span>
-      {!isDir && status && <GitStatusBadge status={status} />}
-    </button>
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-center gap-1 text-left"
+        onClick={(event) => onSelect(node, event)}
+        onDoubleClick={(event) => {
+          if (!isDir) return
+          event.preventDefault()
+          onToggleExpand(path, true)
+        }}
+        onContextMenu={(event) => onContextMenu(node, event)}
+      >
+        {isDir ? (
+          isOpen ? (
+            <FolderOpen size={12} className="shrink-0 text-accent-fg" />
+          ) : (
+            <FolderClosed size={12} className="shrink-0 text-dim" />
+          )
+        ) : (
+          <File size={12} className="shrink-0 text-dim" />
+        )}
+        {isRenaming ? (
+          <TreeNameInput
+            initial={nameEdit.initial}
+            selectEnd={nameSelectionEnd(nameEdit.initial, nameEdit.directory)}
+            label={nameLabel}
+            onCommit={onCommitName}
+            onCancel={onCancelName}
+          />
+        ) : (
+          <span className="truncate">{node.name}</span>
+        )}
+        {!isDir && status && <GitStatusBadge status={status} />}
+      </button>
+    </div>
   )
 
   if (!isDir) return row
   return (
     <div>
       {row}
-      {isOpen && node.children?.map((child) => (
-        <TreeNodeComponent
-          key={child.relativePath}
-          node={child}
-          gitStatus={gitStatus}
-          depth={depth + 1}
-          selected={selected}
-          expanded={expanded}
-          dropTarget={dropTarget}
-          onSelect={onSelect}
-          onContextMenu={onContextMenu}
-          onDragStart={onDragStart}
-          onDragOverPath={onDragOverPath}
-          onDropOn={onDropOn}
-          onDragEnd={onDragEnd}
-        />
-      ))}
+      {isOpen && (
+        <>
+          {createInFolder && (
+            <CreateNameRow
+              depth={depth + 1}
+              entryKind={nameEdit.entryKind}
+              label={nameLabel}
+              onCommit={onCommitName}
+              onCancel={onCancelName}
+            />
+          )}
+          {node.children?.map((child) => (
+            <TreeNodeComponent
+              key={child.relativePath}
+              node={child}
+              gitStatus={gitStatus}
+              depth={depth + 1}
+              selected={selected}
+              expanded={expanded}
+              dropTarget={dropTarget}
+              cutPaths={cutPaths}
+              nameEdit={nameEdit}
+              nameLabel={nameLabel}
+              dragCopies={dragCopies}
+              onSelect={onSelect}
+              onContextMenu={onContextMenu}
+              onDragStart={onDragStart}
+              onToggleExpand={onToggleExpand}
+              onCommitName={onCommitName}
+              onCancelName={onCancelName}
+              onDragOverPath={onDragOverPath}
+              onDropOn={onDropOn}
+              onDragEnd={onDragEnd}
+            />
+          ))}
+        </>
+      )}
     </div>
   )
 }
