@@ -15,6 +15,8 @@ test('grillModelFromSettings keeps a provider and a model id', () => {
 
 test('grillModelFromSettings returns null when the pair is missing or blank', () => {
   assert.equal(grillModelFromSettings({}), null)
+  assert.equal(grillModelFromSettings({ grillModel: null }), null)
+  assert.equal(grillModelFromSettings({ grillModel: 'cursor' }), null)
   assert.equal(grillModelFromSettings({ grillModel: { provider: '', modelId: 'x' } }), null)
   assert.equal(grillModelFromSettings({ grillModel: { provider: 'cursor', modelId: '' } }), null)
 })
