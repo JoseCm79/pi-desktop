@@ -3,6 +3,7 @@ import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme 
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
+import { parseCloopLead } from '../../shared/cloop-lead'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -1408,6 +1409,18 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   // ─── Prompts ──────────────────────────────────────────────────────────
 
   sendPrompt: async (message, options) => {
+    const cloop = parseCloopLead(message)
+    if (cloop && 'error' in cloop) {
+      get().addMessage({
+        id: generateId(),
+        role: 'system',
+        content: 'Escribe la idea despues de cloop.',
+        timestamp: Date.now(),
+      })
+      return
+    }
+    const outgoing = cloop ? `/grill ${cloop.idea}` : message
+
     const trimmed = message.trim().toLowerCase()
     if (trimmed === '/workflow' || trimmed === '/workflows') {
       // Route through the action so a session-scoped filter can never leak
@@ -1455,12 +1468,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     try {
       if (isStreaming) {
         // Queue as steering during streaming, carrying any image attachments.
-        recordLocalEcho(message)
-        await window.piDesktop.commands.steer(message, options?.images)
+        recordLocalEcho(outgoing)
+        await window.piDesktop.commands.steer(outgoing, options?.images)
       } else {
         const prompt = settings?.permissionMode === 'plan-readonly'
-          ? buildPlanningPrompt(message)
-          : message
+          ? buildPlanningPrompt(outgoing)
+          : outgoing
         // Record the text actually sent (plan mode wraps it), not the text
         // displayed — Pi's message_start echo carries the sent form.
         recordLocalEcho(prompt)

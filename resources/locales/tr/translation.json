@@ -418,14 +418,6 @@
       "working": "çalışıyor…"
     }
   },
-  "grill": {
-    "another": "Sormaya devam et",
-    "ask": "Grill",
-    "confirm": "Onayla",
-    "idea": "Fikri bir cümleyle anlatın…",
-    "invalid": "Grill görüşmesi sürdürülemedi. Ayarlarda grill modelini kontrol edin.",
-    "recommended": "Önerilen"
-  },
   "customModels": {
     "addModelButton": "Model ekle",
     "addProviderButton": "Sağlayıcı ekle",
