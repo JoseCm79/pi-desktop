@@ -62,3 +62,60 @@ export function uniqueCopyName(name: string, taken: readonly string[], directory
   }
   return `${stem} copy ${Date.now()}${ext}`
 }
+
+export type ClipboardMode = 'copy' | 'cut'
+
+export type ClipboardState = {
+  mode: ClipboardMode
+  paths: string[]
+}
+
+export function clipboardFrom(mode: ClipboardMode, paths: readonly string[]): ClipboardState {
+  return { mode, paths: selectionRoots(paths) }
+}
+
+export type PasteOp = {
+  from: string
+  to: string
+}
+
+function normRel(path: string): string {
+  return path.replace(/\\/g, '/')
+}
+
+/** Planned copy/cut destinations before touching the filesystem. */
+export function pasteOps(
+  clipboard: ClipboardState,
+  destDir: string,
+  taken: readonly string[],
+  isDirectory: (path: string) => boolean
+): PasteOp[] {
+  const dest = normRel(destDir)
+  const ops: PasteOp[] = []
+  const reserved = [...taken]
+
+  for (const raw of clipboard.paths) {
+    const from = normRel(raw)
+    const directory = isDirectory(from)
+
+    if (directory && isInside(from, dest) && dest !== from) {
+      throw new Error('into-self')
+    }
+
+    if (clipboard.mode === 'cut') {
+      if (parentDir(from) === dest) continue
+      const name = baseName(from)
+      const to = normRel(joinRel(dest, name))
+      if (to === from) continue
+      if (reserved.some((item) => item.toLowerCase() === name.toLowerCase())) continue
+      ops.push({ from, to })
+      continue
+    }
+
+    const name = uniqueCopyName(baseName(from), reserved, directory)
+    reserved.push(name)
+    ops.push({ from, to: normRel(joinRel(dest, name)) })
+  }
+
+  return ops
+}
