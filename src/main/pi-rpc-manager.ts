@@ -646,6 +646,7 @@ export function matchesPiDesktopGrillChildFlag(env: NodeJS.ProcessEnv): boolean 
  * `needsShell` controls current-folder search via `childProcessEnv`.
  *
  * @remarks The result always satisfies {@link matchesPiDesktopGrillChildFlag}.
+ * Pi Desktop RPC must pass `/grill <idea>`; pi-grill throws when args are empty without TUI input.
  */
 export function buildPiRunEnv(needsShell: boolean, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return childProcessEnv(needsShell, {
