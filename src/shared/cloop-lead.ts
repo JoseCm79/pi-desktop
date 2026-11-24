@@ -1,6 +1,9 @@
 /** A leading `cloop` command: an idea to grill, or a bare command with nothing after it. */
 export type CloopLead = { idea: string } | { error: 'empty' }
 
+/** Shown when the user sends `cloop` with no idea. The prompt is not sent. */
+export const EMPTY_CLOOP_MESSAGE = 'Escribe la idea despues de cloop.'
+
 /**
  * `cloop` only counts at the start of the text.
  * `cloop arregla el login` is an idea. `cloop` alone is empty. `luego cloop` is not a command.

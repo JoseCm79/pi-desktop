@@ -3,7 +3,7 @@ import { applyThemeSettings, rememberBootTheme, setUserThemes, watchSystemTheme 
 import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
-import { parseCloopLead } from '../../shared/cloop-lead'
+import { EMPTY_CLOOP_MESSAGE, parseCloopLead } from '../../shared/cloop-lead'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -1414,7 +1414,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       get().addMessage({
         id: generateId(),
         role: 'system',
-        content: 'Escribe la idea despues de cloop.',
+        content: EMPTY_CLOOP_MESSAGE,
         timestamp: Date.now(),
       })
       return
