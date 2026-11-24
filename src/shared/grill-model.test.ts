@@ -7,6 +7,10 @@ test('grillModelFromSettings keeps a provider and a model id', () => {
     grillModelFromSettings({ grillModel: { provider: 'cursor', modelId: 'composer-2.5-fast' } }),
     { provider: 'cursor', modelId: 'composer-2.5-fast' },
   )
+  assert.deepEqual(
+    grillModelFromSettings({ grillModel: { provider: ' cursor ', modelId: ' composer-2.5-fast ' } }),
+    { provider: 'cursor', modelId: 'composer-2.5-fast' },
+  )
 })
 
 test('grillModelFromSettings returns null when the pair is missing or blank', () => {
