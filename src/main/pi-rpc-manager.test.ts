@@ -609,7 +609,10 @@ test('a Pi or OMP run keeps the current-folder search switch only when cmd.exe s
 
 describe('Pi Desktop grill RPC env', () => {
   test('matchesPiDesktopGrillChildFlag accepts minimal grill-only env', () => {
-    assert.equal(matchesPiDesktopGrillChildFlag({ [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE }), true)
+    const minimal = { [PI_DESKTOP_GRILL_ENV]: PI_DESKTOP_GRILL_VALUE }
+    assert.equal(matchesPiDesktopGrillChildFlag(minimal), true)
+    assert.equal(piDesktopGrillRpc(minimal), true)
+    assert.equal(piDesktopGrillRpcEnabled(minimal), true)
   })
 
   test('pi-grill env names match pi-desktop exports', () => {
