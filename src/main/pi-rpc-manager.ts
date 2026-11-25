@@ -1,4 +1,5 @@
-import { ChildProcess, SpawnOptions, spawn, spawnSync } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
+import type { ChildProcess, SpawnOptions } from 'child_process'
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'fs'
 import { join } from 'path'
 import { EventEmitter } from 'events'

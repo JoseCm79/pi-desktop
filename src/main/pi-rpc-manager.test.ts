@@ -52,6 +52,44 @@ const MAX_REASSEMBLED_BYTES = 64 * 1024 * 1024
  * `.cmd`/`.bat`/`.ps1` shim, and never together with `useNode` — see
  * pi-binary-resolution.finalize.
  */
+const SANDBOX_ENV_KEYS = [
+  'HOME',
+  'USERPROFILE',
+  'PATH',
+  'SHELL',
+  'PATHEXT',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'NVM_HOME',
+  'FNM_DIR',
+  'ProgramFiles',
+  'ProgramW6432',
+] as const
+
+/** Keep Pi lookup inside the fixture. Windows otherwise accepts AppData and PATHEXT misses an extensionless `pi`. */
+function sandboxPiLookup(dir: string): () => void {
+  const saved = new Map<string, string | undefined>()
+  for (const key of SANDBOX_ENV_KEYS) saved.set(key, process.env[key])
+  process.env.HOME = dir
+  process.env.USERPROFILE = dir
+  process.env.PATH = dir
+  process.env.SHELL = join(dir, 'no-such-shell')
+  process.env.PATHEXT = ''
+  process.env.ProgramFiles = dir
+  process.env.ProgramW6432 = dir
+  delete process.env.APPDATA
+  delete process.env.LOCALAPPDATA
+  delete process.env.NVM_HOME
+  delete process.env.FNM_DIR
+  return () => {
+    for (const key of SANDBOX_ENV_KEYS) {
+      const value = saved.get(key)
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
+}
+
 function piCli(overrides: Partial<PiCli> = {}): PiCli {
   return {
     script: '/usr/local/bin/pi',
@@ -205,11 +243,8 @@ test('a start resolves the engine that owns the session, without moving the conf
   // Sandbox HOME/PATH so both engines resolve inside the fixture directory and
   // the login-shell probe cannot widen PATH (see detectPiInstallations below).
   const dir = mkdtempSync(join(tmpdir(), 'pi-engine-'))
-  const saved = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL }
+  const restore = sandboxPiLookup(dir)
   try {
-    process.env.HOME = dir
-    process.env.PATH = dir
-    process.env.SHELL = join(dir, 'no-such-shell')
     writeFileSync(join(dir, 'pi'), '')
     writeFileSync(join(dir, 'omp'), '')
     // The user's configured default: Pi for everything.
@@ -228,21 +263,15 @@ test('a start resolves the engine that owns the session, without moving the conf
     assert.equal(resolveStartCli({}).kind, 'pi', 'resolving OMP must not change the configured engine')
   } finally {
     setPiExecutableOverride(null, 'auto')
-    process.env.HOME = saved.HOME
-    process.env.PATH = saved.PATH
-    if (saved.SHELL === undefined) delete process.env.SHELL
-    else process.env.SHELL = saved.SHELL
+    restore()
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
 test('a session whose engine is not installed still opens under the configured one', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pi-engine-missing-'))
-  const saved = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL }
+  const restore = sandboxPiLookup(dir)
   try {
-    process.env.HOME = dir
-    process.env.PATH = dir
-    process.env.SHELL = join(dir, 'no-such-shell')
     writeFileSync(join(dir, 'pi'), '')
     setPiExecutableOverride(null, 'pi')
 
@@ -254,22 +283,16 @@ test('a session whose engine is not installed still opens under the configured o
     assert.equal(cli.failureReason, null)
   } finally {
     setPiExecutableOverride(null, 'auto')
-    process.env.HOME = saved.HOME
-    process.env.PATH = saved.PATH
-    if (saved.SHELL === undefined) delete process.env.SHELL
-    else process.env.SHELL = saved.SHELL
+    restore()
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
 test('a pre-flight failure shows interface text and logs English', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pi-preflight-language-'))
-  const saved = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL }
+  const restore = sandboxPiLookup(dir)
   await i18n.changeLanguage(PSEUDO_LANGUAGE)
   try {
-    process.env.HOME = dir
-    process.env.PATH = dir
-    process.env.SHELL = join(dir, 'no-such-shell')
     writeFileSync(join(dir, 'pi'), '')
     setPiExecutableOverride(null, 'pi')
     const missingCwd = join(dir, 'missing')
@@ -286,10 +309,7 @@ test('a pre-flight failure shows interface text and logs English', async () => {
   } finally {
     await i18n.changeLanguage(SOURCE_LANGUAGE)
     setPiExecutableOverride(null, 'auto')
-    process.env.HOME = saved.HOME
-    process.env.PATH = saved.PATH
-    if (saved.SHELL === undefined) delete process.env.SHELL
-    else process.env.SHELL = saved.SHELL
+    restore()
     rmSync(dir, { recursive: true, force: true })
   }
 })
@@ -801,11 +821,8 @@ test('detectPiInstallations serves a cached scan until a rescan forces a fresh o
   // only the fixture directory keeps every search branch inside the temp tree.
   // SHELL points at nothing, so the login-shell probe cannot widen that PATH.
   const dir = mkdtempSync(join(tmpdir(), 'pi-detect-'))
-  const saved = { HOME: process.env.HOME, PATH: process.env.PATH, SHELL: process.env.SHELL }
+  const restore = sandboxPiLookup(dir)
   try {
-    process.env.HOME = dir
-    process.env.PATH = dir
-    process.env.SHELL = join(dir, 'no-such-shell')
     writeFileSync(join(dir, 'pi'), '')
 
     const initial = detectPiInstallations(true)
@@ -820,10 +837,7 @@ test('detectPiInstallations serves a cached scan until a rescan forces a fresh o
       { kind: 'omp', path: join(dir, 'omp'), source: 'omp' },
     ])
   } finally {
-    process.env.HOME = saved.HOME
-    process.env.PATH = saved.PATH
-    if (saved.SHELL === undefined) delete process.env.SHELL
-    else process.env.SHELL = saved.SHELL
+    restore()
     rmSync(dir, { recursive: true, force: true })
   }
 })
