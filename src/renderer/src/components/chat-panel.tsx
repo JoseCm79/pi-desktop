@@ -4,7 +4,7 @@ import { PI_DESKTOP_PRODUCT_NAME } from '../../../shared/product-name'
 import { ChatInput } from './chat-input'
 import { ChatProjectPicker } from './chat-project-picker'
 import { CouncilPanels } from './council-panels'
-import { GrillAnswer } from './grill-answer'
+import { GrillFormMessage } from './grill-answer'
 import { MessageBubble, ToolGroupBubble } from './message-bubble'
 import { StreamingBubble } from './streaming-bubble'
 import { ChatSearch } from './chat-search'
@@ -415,7 +415,7 @@ export function ChatPanel(): React.JSX.Element {
                     className="pointer-events-none absolute inset-x-0 bottom-0 z-10 pb-3 pt-8 bg-gradient-to-t from-chat-column via-chat-column/80 to-transparent"
                   >
                     <div className={clsx('pointer-events-auto mx-auto w-full px-4', messageColumn)}>
-                      <GrillAnswer />
+                      <GrillFormMessage />
                       <CouncilPanels />
                     </div>
                     {reattachedMidTurn && (

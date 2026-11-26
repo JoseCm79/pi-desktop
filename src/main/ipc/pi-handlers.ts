@@ -1,21 +1,38 @@
 import { ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc-contracts'
-import { access, readFile, writeFile } from 'fs/promises'
+import { access, readFile, readdir, stat, writeFile } from 'fs/promises'
+import { join } from 'path'
+import { tmpdir } from 'os'
 import { isString, isObject } from './validation'
 import {
   answerGrillState,
   currentGrillQuestion,
   currentGrillQuestionFromJson,
   grillAnswerPrompt,
-  grillStatePath,
+  applyGrillAnswers,
+  grillAnswersPrompt,
+  grillFileContent,
+  grillFormFromJson,
+  newestGrillContent,
+  newestGrillFile,
   parseGrillStateFile,
 } from '../../shared/grill-desk-state'
-import type { GrillAnswerRequest } from '../../shared/ipc-contracts'
+import { grillProjectDirectory, grillStatePaths } from '../../shared/grill-desk-paths'
+import { getGuiDataPath } from '../app-data-paths'
+import type { GrillAnswerRequest, GrillSubmitRequest } from '../../shared/ipc-contracts'
 import { validateStartOptions, applyModelDefaults, applyResumePreference, applyPermissionModeToStartOptions } from './pi-start-options'
 import { loadAppSettings } from './settings'
 import type { IpcContext } from './context'
 import { detectPiInstallations, getConfiguredEngineKind } from '../pi-rpc-manager'
 import { t } from '../../shared/i18n'
+
+function grillTempRoot(): string {
+  return process.platform === 'win32' ? getGuiDataPath('tmp') : tmpdir()
+}
+
+function grillJsonPath(cwd: string, content: string): string {
+  return grillStatePaths(cwd, content, grillTempRoot()).json
+}
 
 export function registerPiHandlers(ctx: IpcContext): void {
   const { workspaceManager, getActivePi } = ctx
@@ -142,11 +159,104 @@ export function registerPiHandlers(ctx: IpcContext): void {
 
   // ─── Grill (pi-grill JSON state) ─────────────────────────────────────────
 
+  ipcMain.handle(IPC_CHANNELS.GRILL_LATEST, async (): Promise<string | null> => {
+    const activeWs = workspaceManager.getActiveWorkspace()
+    if (!activeWs) return null
+    const dir = grillProjectDirectory(activeWs.path, grillTempRoot())
+    let names: string[]
+    try {
+      names = await readdir(dir)
+    } catch {
+      return null
+    }
+    const files: { mtimeMs: number; raw: string }[] = []
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      const full = join(dir, name)
+      const [info, raw] = await Promise.all([stat(full), readFile(full, 'utf8')])
+      files.push({ mtimeMs: info.mtimeMs, raw })
+    }
+    return newestGrillContent(files)
+  })
+
+  async function listGrillFiles(): Promise<{ mtimeMs: number; raw: string; path: string }[]> {
+    const root = join(grillTempRoot(), 'grill')
+    let projects: string[]
+    try {
+      projects = await readdir(root)
+    } catch {
+      return []
+    }
+    const files: { mtimeMs: number; raw: string; path: string }[] = []
+    for (const project of projects) {
+      const dir = join(root, project)
+      let names: string[]
+      try {
+        names = await readdir(dir)
+      } catch {
+        continue
+      }
+      for (const name of names) {
+        if (!name.endsWith('.json')) continue
+        const full = join(dir, name)
+        try {
+          const [info, raw] = await Promise.all([stat(full), readFile(full, 'utf8')])
+          files.push({ mtimeMs: info.mtimeMs, raw, path: full })
+        } catch {
+          continue
+        }
+      }
+    }
+    files.sort((left, right) => right.mtimeMs - left.mtimeMs)
+    return files
+  }
+
+  async function readGrillRaw(content: string): Promise<{ path: string; raw: string; copies: string[] } | null> {
+    const matches = (await listGrillFiles()).filter((file) => grillFileContent(file.raw) === content)
+    const newest = newestGrillFile(matches, content)
+    if (!newest) return null
+    return { path: newest.path, raw: newest.raw, copies: matches.map((file) => file.path) }
+  }
+
+  ipcMain.handle(IPC_CHANNELS.GRILL_FORM, async (_event, content?: unknown) => {
+    const idea = isString(content) && content.trim() ? content : null
+    if (!idea) return null
+    const file = await readGrillRaw(idea)
+    if (!file) return null
+    return grillFormFromJson(file.raw)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.GRILL_SUBMIT, async (_event, payload?: unknown) => {
+    if (!isObject(payload) || !isString(payload.content) || !Array.isArray(payload.answers)) {
+      throw new Error('grill submit payload must include content and answers')
+    }
+    const request = payload as GrillSubmitRequest
+    const answers = request.answers.filter(
+      (row) => row && isString(row.questionId) && isString(row.optionValue) && row.questionId.trim() && row.optionValue.trim(),
+    )
+    if (answers.length === 0) throw new Error('grill submit has no answers')
+    const activeWs = workspaceManager.getActiveWorkspace()
+    if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
+    const file = await readGrillRaw(request.content)
+    if (!file) throw new Error('grill interview not found')
+    const state = parseGrillStateFile(JSON.parse(file.raw))
+    if (!state) throw new Error('invalid grill state file')
+    const updated = applyGrillAnswers(state, answers)
+    const lines = answers.map((answer) => {
+      const question = updated.questions.find((row) => row.id === answer.questionId)
+      return { questionId: answer.questionId, label: question?.userChoice ?? answer.optionValue }
+    })
+    const body = `${JSON.stringify(updated, null, 2)}\n`
+    const copies = file.copies.includes(file.path) ? file.copies : [file.path, ...file.copies]
+    await Promise.all(copies.map((copy) => writeFile(copy, body, 'utf8')))
+    await getActivePi().sendCommand({ type: 'prompt', message: grillAnswersPrompt(lines) })
+  })
+
   ipcMain.handle(IPC_CHANNELS.GRILL_QUESTION, async (_event, content?: unknown) => {
     if (!isString(content)) throw new Error('content must be a string')
     const activeWs = workspaceManager.getActiveWorkspace()
     if (!activeWs) return null
-    const jsonPath = grillStatePath(activeWs.path, content)
+    const jsonPath = grillJsonPath(activeWs.path, content)
     try {
       await access(jsonPath)
     } catch {
@@ -163,7 +273,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     const request = payload as GrillAnswerRequest
     const activeWs = workspaceManager.getActiveWorkspace()
     if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
-    const jsonPath = grillStatePath(activeWs.path, request.content)
+    const jsonPath = grillJsonPath(activeWs.path, request.content)
     const raw = await readFile(jsonPath, 'utf8')
     const state = parseGrillStateFile(JSON.parse(raw))
     if (!state) throw new Error('invalid grill state file')

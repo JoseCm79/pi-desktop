@@ -160,6 +160,9 @@ export const IPC_CHANNELS = {
   // pi-grill JSON on disk (same session as /grill)
   GRILL_QUESTION: 'grill:question',
   GRILL_ANSWER: 'grill:answer',
+  GRILL_LATEST: 'grill:latest',
+  GRILL_FORM: 'grill:form',
+  GRILL_SUBMIT: 'grill:submit',
 
   // File operations
   FILE_TREE: 'file:tree',
@@ -1438,11 +1441,22 @@ export interface AppSettings {
 // ─── Grill desk (pi-grill state file) ───────────────────────────────────────
 
 export type GrillDeskQuestion = import('./grill-desk-state').GrillDeskQuestion
+export type GrillDeskForm = import('./grill-desk-state').GrillDeskForm
 
 export interface GrillAnswerRequest {
   content: string
   questionId: string
   optionValue: string
+}
+
+export interface GrillSubmitAnswer {
+  questionId: string
+  optionValue: string
+}
+
+export interface GrillSubmitRequest {
+  content: string
+  answers: GrillSubmitAnswer[]
 }
 
 // ─── Voice Dictation Types ──────────────────────────────────────────────────

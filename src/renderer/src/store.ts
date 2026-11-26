@@ -4,7 +4,7 @@ import { applyLanguageSetting } from './i18n'
 import { applyUiFont } from './utils/ui-font'
 import { t } from '../../shared/i18n'
 import { outgoingFromCloop } from '../../shared/cloop-lead'
-import { parseGrillContentFromOutgoing } from '../../shared/grill-desk-state'
+import { asksForGrillPanel, grillIdeaFromPostedText, parseGrillContentFromOutgoing } from '../../shared/grill-desk-state'
 import { buildPlanningPrompt } from './utils/planning-prompt'
 import { composePrompt } from './utils/compose-prompt'
 import { firstQueued, withQueued, withoutQueued, withoutWorkspaceQueue, type SendQueues } from './send-queue'
@@ -533,8 +533,11 @@ interface AppActions {
   approveCouncilPlan: () => Promise<void>
   reviseCouncilPlan: (feedback: string) => Promise<void>
   cancelCouncil: () => void
+  /** True after the user opens the answer card from a posted grill message. */
+  grillPanelOpen: boolean
   refreshGrillDeskQuestion: () => Promise<void>
   answerGrillDeskOption: (optionValue: string) => Promise<void>
+  openGrillPanel: (content: string) => void
   clearGrillDesk: () => void
   abort: () => Promise<void>
   confirmSessionChange: (action: SessionChangeAction) => Promise<boolean>
@@ -1152,6 +1155,14 @@ let latestPackageUpdateCheck = 0
 // Engine changes can start reads of two models files at once; the last one wins.
 const customModelsLoads = createStaleGuard()
 
+function latestGrillIdea(messages: DisplayMessage[]): string | null {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const idea = grillIdeaFromPostedText(messages[index]?.content ?? '')
+    if (idea) return idea
+  }
+  return null
+}
+
 export const useAppStore = create<AppState & AppActions>((set, get) => ({
   // ─── Initial State ────────────────────────────────────────────────────
 
@@ -1230,6 +1241,7 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
   customModelsEdited: false,
   councilRun: null,
   grillDeskContent: null,
+  grillPanelOpen: false,
   grillDeskQuestion: null,
 
   previewTarget: null,
@@ -1396,6 +1408,9 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     historyLoadingRuntime = null
     set({
       messages: [],
+      grillDeskContent: null,
+      grillDeskQuestion: null,
+      grillPanelOpen: false,
       promptHistory: [],
       subagentTasks: [],
       subagentEventsSupported: false,
@@ -1434,6 +1449,12 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     const grillContent = parseGrillContentFromOutgoing(outgoing)
     if (grillContent) {
       set({ grillDeskContent: grillContent, grillDeskQuestion: null })
+    } else if (asksForGrillPanel(message)) {
+      const idea =
+        get().grillDeskContent ??
+        latestGrillIdea(get().messages) ??
+        (await window.piDesktop.grill.latest().catch(() => null))
+      if (idea) set({ grillDeskContent: idea, grillDeskQuestion: null, grillPanelOpen: false })
     }
 
     const trimmed = message.trim().toLowerCase()
@@ -1530,7 +1551,17 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
       set({ grillDeskQuestion: null })
       return
     }
-    const question = await window.piDesktop.grill.question(content)
+    let question = await window.piDesktop.grill.question(content).catch(() => null)
+    if (!question) {
+      const latest = await window.piDesktop.grill.latest().catch(() => null)
+      if (latest && latest !== content) {
+        question = await window.piDesktop.grill.question(latest).catch(() => null)
+        if (question) {
+          set({ grillDeskContent: latest, grillDeskQuestion: question })
+          return
+        }
+      }
+    }
     set({ grillDeskQuestion: question })
   },
 
@@ -1546,7 +1577,14 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
     if (!question) void get().refreshGrillDeskQuestion()
   },
 
-  clearGrillDesk: () => set({ grillDeskContent: null, grillDeskQuestion: null }),
+  openGrillPanel: (content) => {
+    const idea = content.trim()
+    if (!idea) return
+    set({ grillDeskContent: idea, grillDeskQuestion: null, grillPanelOpen: true })
+    void get().refreshGrillDeskQuestion()
+  },
+
+  clearGrillDesk: () => set({ grillDeskContent: null, grillDeskQuestion: null, grillPanelOpen: false }),
 
   sendSteer: async (message) => {
     try {
@@ -2075,12 +2113,16 @@ export const useAppStore = create<AppState & AppActions>((set, get) => ({
           })
           // Back in a turn that is still running: its unanswered tools are running.
           const reattached = get().isStreaming && get().reattachedMidTurn
+          const shown = withPromptRefusal(
+            reattached ? markUnansweredToolCallsRunning(messages) : messages,
+            runtimeId ? get().sessionRuntimes[runtimeId] : undefined
+          )
+          const idea = latestGrillIdea(shown)
           set({
-            messages: withPromptRefusal(
-              reattached ? markUnansweredToolCallsRunning(messages) : messages,
-              runtimeId ? get().sessionRuntimes[runtimeId] : undefined
-            ),
+            messages: shown,
             sessionLoading: false,
+            grillDeskContent: idea,
+            grillDeskQuestion: null,
           })
         } else {
           set({ sessionLoading: false })

@@ -95,6 +95,8 @@ import type {
   OrchestratorResult,
   GrillDeskQuestion,
   GrillAnswerRequest,
+  GrillDeskForm,
+  GrillSubmitRequest,
 } from '../shared/ipc-contracts'
 import type { ThemeFile } from '../shared/theme/theme-file'
 import type { SubagentListResult, SubagentTranscriptRef, SubagentTranscriptResult } from '../shared/subagent-task'
@@ -269,6 +271,9 @@ interface PiDesktopAPI {
   grill: {
     question(content: string): Promise<GrillDeskQuestion | null>
     answer(request: GrillAnswerRequest): Promise<GrillDeskQuestion | null>
+    latest(): Promise<string | null>
+    form(content?: string): Promise<GrillDeskForm | null>
+    submit(request: GrillSubmitRequest): Promise<void>
   }
 
   orchestrator: {
@@ -622,6 +627,9 @@ const api: PiDesktopAPI = {
   grill: {
     question: (content) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_QUESTION, content),
     answer: (request) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_ANSWER, request),
+    latest: () => ipcRenderer.invoke(IPC_CHANNELS.GRILL_LATEST),
+    form: (content) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_FORM, content),
+    submit: (request) => ipcRenderer.invoke(IPC_CHANNELS.GRILL_SUBMIT, request),
   },
 
   orchestrator: {

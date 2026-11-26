@@ -737,6 +737,8 @@ export function cleanupPiChildTempDir(): void {
     const dir = getGuiDataPath('tmp')
     if (!existsSync(dir)) return
     for (const name of readdirSync(dir)) {
+      // grill/ is the interview source of truth. Wiping it leaves Abrir panel waiting forever.
+      if (name === 'grill') continue
       try {
         rmSync(join(dir, name), { recursive: true, force: true })
       } catch {
