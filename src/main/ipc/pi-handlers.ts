@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
-import { IPC_CHANNELS } from '../../shared/ipc-contracts'
+import { IPC_CHANNELS, isRuntimeBusy, type AppSettings, type PiStartOptions } from '../../shared/ipc-contracts'
+import { runtimeNeedsPermissionRestart } from '../../shared/permission-mode'
 import { access, readFile, readdir, stat, writeFile } from 'fs/promises'
 import { join } from 'path'
-import { tmpdir } from 'os'
+import { homedir, tmpdir } from 'os'
 import { isString, isObject } from './validation'
 import {
   answerGrillState,
@@ -34,6 +35,13 @@ function grillJsonPath(cwd: string, content: string): string {
   return grillStatePaths(cwd, content, grillTempRoot()).json
 }
 
+function restartStartOptions(cwd: string, options: PiStartOptions, settings: AppSettings): PiStartOptions {
+  return applyPermissionModeToStartOptions(
+    applyResumePreference(applyModelDefaults({ cwd, ...options }, settings), settings),
+    settings
+  )
+}
+
 export function registerPiHandlers(ctx: IpcContext): void {
   const { workspaceManager, getActivePi } = ctx
 
@@ -50,7 +58,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     try {
       await access(cwd)
     } catch {
-      cwd = process.env.HOME ?? process.env.USERPROFILE ?? process.cwd()
+      cwd = homedir()
     }
 
     await workspaceManager.startPiForWorkspace(
@@ -91,10 +99,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     // session it shows.
     const runtimeId = workspaceManager.runtimeIdFor(pi)
     const runtime = runtimeId ? workspaceManager.getSessionRuntime(runtimeId) : null
-    const startOptions = applyPermissionModeToStartOptions(
-      applyResumePreference(applyModelDefaults({ cwd: activeWs.path, ...opts }, settings), settings),
-      settings
-    )
+    const startOptions = restartStartOptions(activeWs.path, opts, settings)
     if (runtime) {
       await workspaceManager.restartSessionRuntime(runtime.runtimeId, startOptions)
       // The full status, engine included: the renderer reads a missing engine as Pi
@@ -103,6 +108,24 @@ export function registerPiHandlers(ctx: IpcContext): void {
 
     pi.stop()
     return pi.start(startOptions)
+  })
+
+  // A process keeps the tool list it was spawned with, so a changed permission
+  // mode reaches a session only through a restart. A session in the middle of a
+  // turn is left alone: restarting it would cut the answer off. The renderer
+  // tells the user to restart those once they finish.
+  ipcMain.handle(IPC_CHANNELS.PI_APPLY_PERMISSION_MODE, async (): Promise<string[]> => {
+    const settings = await loadAppSettings(workspaceManager)
+    const workspaces = workspaceManager.getWorkspaces()
+    const idleStale = workspaceManager
+      .getSessionRuntimes()
+      .filter((runtime) => runtimeNeedsPermissionRestart(runtime, settings.permissionMode) && !isRuntimeBusy(runtime.activity))
+    await Promise.all(idleStale.map((runtime) => {
+      const workspace = workspaces.find((item) => item.id === runtime.workspaceId)
+      if (!workspace) throw new Error(t('errors.workspace.notFound', { workspaceId: runtime.workspaceId }))
+      return workspaceManager.restartSessionRuntime(runtime.runtimeId, restartStartOptions(workspace.path, {}, settings))
+    }))
+    return idleStale.map((runtime) => runtime.runtimeId)
   })
 
   ipcMain.handle(IPC_CHANNELS.PI_STATUS, async () => {
@@ -230,7 +253,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     if (!isObject(payload) || !isString(payload.content) || !Array.isArray(payload.answers)) {
       throw new Error('grill submit payload must include content and answers')
     }
-    const request = payload as GrillSubmitRequest
+    const request = payload as unknown as GrillSubmitRequest
     const answers = request.answers.filter(
       (row) => row && isString(row.questionId) && isString(row.optionValue) && row.questionId.trim() && row.optionValue.trim(),
     )
@@ -270,7 +293,7 @@ export function registerPiHandlers(ctx: IpcContext): void {
     if (!isObject(payload) || !isString(payload.content) || !isString(payload.questionId) || !isString(payload.optionValue)) {
       throw new Error('grill answer payload must include content, questionId, and optionValue')
     }
-    const request = payload as GrillAnswerRequest
+    const request = payload as unknown as GrillAnswerRequest
     const activeWs = workspaceManager.getActiveWorkspace()
     if (!activeWs) throw new Error(t('errors.workspace.noneActive'))
     const jsonPath = grillJsonPath(activeWs.path, request.content)

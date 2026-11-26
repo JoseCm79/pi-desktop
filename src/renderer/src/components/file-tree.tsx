@@ -24,11 +24,15 @@ import {
   type ClipboardState,
 } from '../utils/tree-selection'
 import { TreeNameInput } from './tree-name-input'
-import { useContextMenu } from './context-menu'
+import { buildOpenPathMenuItems, useContextMenu } from './context-menu'
 import { createDebouncedBuffer } from '../utils/debounced-buffer'
 import { createStaleGuard } from '../utils/stale-guard'
+import { loadOpenFolders, type FolderListings } from '../utils/file-tree-listing'
 import { toPreviewLoadError, type PreviewLoadError } from '../utils/preview-load-error'
 import type { FileTreeNode, GitFileStatus, FileSearchResult } from '../../../shared/ipc-contracts'
+
+/** A listed folder carries its entries; one not listed yet has none. */
+type TreeNode = FileTreeNode & { children?: TreeNode[] }
 import { toFileUrl } from '../../../shared/file-url'
 import { HTML_PREVIEW_PARTITION, PDF_PREVIEW_PARTITION } from '../../../shared/preview-partitions'
 import { CodeEditor } from './code-editor'
@@ -60,13 +64,7 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 import { isImeComposing } from '../utils/ime-composing'
-
-// `<webview>` (enabled via webviewTag) isn't a typed JSX intrinsic; cast the tag
-// to a component so TS accepts the props we use. It renders the HTML preview in
-// an isolated guest process so its JavaScript runs without touching the app CSP.
-const Webview = 'webview' as unknown as React.FC<
-  React.HTMLAttributes<HTMLElement> & { src: string; partition?: string; plugins?: boolean }
->
+import { Webview } from './webview-tag'
 
 // ─── File Tree ───────────────────────────────────────────────────────────────
 
@@ -80,7 +78,7 @@ function norm(path: string): string {
   return path.replace(/\\/g, '/')
 }
 
-function findNode(nodes: FileTreeNode[] | undefined, relativePath: string): FileTreeNode | null {
+function findNode(nodes: TreeNode[] | undefined, relativePath: string): TreeNode | null {
   const target = norm(relativePath)
   for (const node of nodes ?? []) {
     const path = norm(node.relativePath)
@@ -93,12 +91,22 @@ function findNode(nodes: FileTreeNode[] | undefined, relativePath: string): File
   return null
 }
 
-function namesIn(nodes: FileTreeNode[] | undefined, dir: string): string[] {
+/** Nest the listed folders into one tree. A folder that was not listed has no children yet. */
+function treeFromListings(listings: FolderListings): TreeNode {
+  const attach = (nodes: TreeNode[]): TreeNode[] => nodes.map((node) => {
+    if (node.type !== 'directory') return node
+    const listed = listings.get(node.relativePath)
+    return listed ? { ...node, children: attach(listed) } : node
+  })
+  return { name: '', path: '', relativePath: '', type: 'directory', children: attach(listings.get('') ?? []) }
+}
+
+function namesIn(nodes: TreeNode[] | undefined, dir: string): string[] {
   if (!dir) return (nodes ?? []).map((node) => node.name)
   return findNode(nodes, dir)?.children?.map((node) => node.name) ?? []
 }
 
-function visiblePaths(nodes: FileTreeNode[] | undefined, expanded: ReadonlySet<string>): string[] {
+function visiblePaths(nodes: TreeNode[] | undefined, expanded: ReadonlySet<string>): string[] {
   const out: string[] = []
   for (const node of nodes ?? []) {
     const path = norm(node.relativePath)
@@ -108,7 +116,7 @@ function visiblePaths(nodes: FileTreeNode[] | undefined, expanded: ReadonlySet<s
   return out
 }
 
-function destinationDir(paths: readonly string[], nodes: FileTreeNode[] | undefined): string {
+function destinationDir(paths: readonly string[], nodes: TreeNode[] | undefined): string {
   const roots = selectionRoots(paths)
   const isDirectory = roots.length === 1 && findNode(nodes, roots[0])?.type === 'directory'
   return createDestination(paths, isDirectory)
@@ -125,7 +133,7 @@ type NameEditState =
 
 export function FileTree(): React.JSX.Element {
   const { t } = useTranslation()
-  const [tree, setTree] = useState<FileTreeNode | null>(null)
+  const [tree, setTree] = useState<TreeNode | null>(null)
   const [gitStatus, setGitStatus] = useState<Record<string, GitFileStatus>>({})
   const [gitBranch, setGitBranch] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -150,12 +158,19 @@ export function FileTree(): React.JSX.Element {
   // land after a fast post-switch one); only the latest may commit state.
   const loadGuard = useMemo(() => createStaleGuard(), [])
 
+  // Only the root and the open folders are listed; opening a folder lists it.
+  const expandedRef = useRef(expanded)
+  expandedRef.current = expanded
+
   const loadTree = useCallback(async (showLoading: boolean) => {
     const isCurrent = loadGuard.begin()
     if (showLoading) setLoading(true)
     try {
       const [treeData, status, branch] = await Promise.all([
-        window.piDesktop.files.getTree(8),
+        loadOpenFolders(
+          (dir) => window.piDesktop.files.listDir(dir),
+          (dir) => expandedRef.current.has(norm(dir)),
+        ).then(treeFromListings),
         // A git failure must not take the whole tree down with it — the tree
         // is still useful without status badges.
         window.piDesktop.files.getGitStatus().catch(() => ({})),
@@ -242,7 +257,16 @@ export function FileTree(): React.JSX.Element {
     wasChatVisible.current = chatVisible
   }, [chatVisible, loadTree, homeTreeOff])
 
-  const openFile = useCallback(async (node: FileTreeNode) => {
+  useEffect(() => {
+    if (homeTreeOff || !tree) return
+    const unlisted = [...expanded].some((dir) => {
+      const node = findNode(tree.children, dir)
+      return node?.type === 'directory' && !node.children
+    })
+    if (unlisted) void loadTree(false)
+  }, [expanded, homeTreeOff, loadTree, tree])
+
+  const openFile = useCallback(async (node: TreeNode) => {
     // Open the preview first (images route to the image viewer); a dirty
     // editor may decline the change, and the highlight must only follow what
     // is actually on screen.
@@ -461,7 +485,7 @@ export function FileTree(): React.JSX.Element {
     return new Set(clipboard.paths.map((path) => norm(path)))
   }, [clipboard])
 
-  const onSelect = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
+  const onSelect = useCallback((node: TreeNode, event: React.MouseEvent) => {
     const path = norm(node.relativePath)
     const click = rowClick(path, node.type === 'directory', {
       shiftKey: event.shiftKey,
@@ -563,10 +587,16 @@ export function FileTree(): React.JSX.Element {
         action: () => void deletePaths(paths),
       },
     } as const
-    return TREE_MENU_IDS.map((id) => items[id])
+    const openPath = one && absolutePaths[0]
+      ? [
+          { id: 'divider-open-path', label: '', divider: true, action: () => {} },
+          ...buildOpenPathMenuItems(async () => absolutePaths[0]),
+        ]
+      : []
+    return [...TREE_MENU_IDS.map((id) => items[id]), ...openPath]
   }, [clipboard, createIn, deletePaths, pasteInto, startRename, t, tree?.children])
 
-  const onNodeMenu = useCallback((node: FileTreeNode, event: React.MouseEvent) => {
+  const onNodeMenu = useCallback((node: TreeNode, event: React.MouseEvent) => {
     const path = norm(node.relativePath)
     const paths = selected.has(path) ? [...selected] : [path]
     if (!selected.has(path)) {
@@ -581,7 +611,7 @@ export function FileTree(): React.JSX.Element {
     dragPointer.current = { x: event.clientX, y: event.clientY }
   }, [])
 
-  const onDragStart = useCallback((node: FileTreeNode, event: React.DragEvent) => {
+  const onDragStart = useCallback((node: TreeNode, event: React.DragEvent) => {
     const origin = dragPointer.current
     if (origin) {
       const dx = event.clientX - origin.x
@@ -845,7 +875,7 @@ function TreeNodeComponent({
   onDropOn,
   onDragEnd,
 }: {
-  node: FileTreeNode
+  node: TreeNode
   gitStatus: Record<string, GitFileStatus>
   depth: number
   selected: ReadonlySet<string>
@@ -855,9 +885,9 @@ function TreeNodeComponent({
   nameEdit: NameEditState | null
   nameLabel: string
   dragCopies: React.MutableRefObject<boolean>
-  onSelect: (node: FileTreeNode, event: React.MouseEvent) => void
-  onContextMenu: (node: FileTreeNode, event: React.MouseEvent) => void
-  onDragStart: (node: FileTreeNode, event: React.DragEvent) => void
+  onSelect: (node: TreeNode, event: React.MouseEvent) => void
+  onContextMenu: (node: TreeNode, event: React.MouseEvent) => void
+  onDragStart: (node: TreeNode, event: React.DragEvent) => void
   onRowPointerDown: (event: React.PointerEvent) => void
   onToggleExpand: (path: string, open?: boolean) => void
   onCommitName: (value: string) => void
